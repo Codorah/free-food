@@ -14,7 +14,7 @@ test('normalizePhone : formats togolais et internationaux', () => {
 });
 
 test('validateSignup : règles des champs', () => {
-  const base = { phone: '90 12 34 56', password: 'motdepasse1', pseudo: '  Kossi ' };
+  const base = { phone: '90 12 34 56', password: 'motdepasse1', pseudo: '  Kossi ', real_name: '  Kossi Mensah ' };
   const short = validateSignup({ ...base, password: '1234567' });
   assert.equal(short.ok, false);
   assert.match(!short.ok ? short.error : '', /8 caractères/);
@@ -31,13 +31,19 @@ test('validateSignup : règles des champs', () => {
   if (ok.ok) {
     assert.equal(ok.value.phone, '+22890123456');
     assert.equal(ok.value.pseudo, 'Kossi');
-    assert.equal(ok.value.realName, null);
+    assert.equal(ok.value.realName, 'Kossi Mensah');
     assert.equal(ok.value.deviceId, null);
   }
 
-  const withName = validateSignup({ ...base, real_name: '  Kossi Mensah ', device_id: 'u_abc123' });
-  assert.equal(withName.ok && withName.value.realName, 'Kossi Mensah');
-  assert.equal(withName.ok && withName.value.deviceId, 'u_abc123');
+  // Le nom réel est obligatoire (il reste privé, voir les routes).
+  const noName = validateSignup({ ...base, real_name: '   ' });
+  assert.equal(noName.ok, false);
+  assert.match(!noName.ok ? noName.error : '', /nom réel/i);
+  const { real_name: _omit, ...withoutName } = base;
+  assert.equal(validateSignup(withoutName).ok, false);
+
+  const withDevice = validateSignup({ ...base, device_id: 'u_abc123' });
+  assert.equal(withDevice.ok && withDevice.value.deviceId, 'u_abc123');
 
   assert.equal(validateSignup(null).ok, false);
   assert.equal(validateSignup({ ...base, real_name: 'x'.repeat(61) }).ok, false);

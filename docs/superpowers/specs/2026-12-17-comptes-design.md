@@ -6,7 +6,7 @@ Aujourd'hui, Mivadounuu n'a pas de comptes : chaque téléphone reçoit un ident
 
 ## Objectifs
 
-- Inscription : numéro de téléphone (obligatoire), mot de passe, pseudo (obligatoire), nom réel (facultatif). Lien « Déjà un compte ? Se connecter ».
+- Inscription : numéro de téléphone, mot de passe, pseudo et nom réel, tous obligatoires. Le nom réel est **privé** : seul le titulaire le voit (Profil) ; les autres ne voient que le pseudo. (Décision de la personne : « seuls ceux qui créent un compte avec vrai nom, même si pas visible pour les autres ».) Lien « Déjà un compte ? Se connecter ».
 - Connexion : téléphone + mot de passe. Liens « Mot de passe oublié » et « Créer un compte ».
 - Parcours d'entrée : écran Bienvenue (logo, « Découvre les événements où tu peux manger gratuitement », boutons « Commencer » et « J'ai déjà un compte ») → 3 écrans (Découvre, Participe, Partage) avec « Suivant » et « Passer », le dernier avec « Créer un compte ».
 - L'historique anonyme du téléphone est rattaché au compte créé sur ce téléphone.
@@ -36,7 +36,7 @@ Aujourd'hui, Mivadounuu n'a pas de comptes : chaque téléphone reçoit un ident
 
 **Serveur.**
 - `users(id, phone UNIQUE, password_hash, pseudo, real_name, verified DEFAULT 0, created_at)` ; `sessions(token_hash PRIMARY KEY, user_id, expires_at)`.
-- Téléphone normalisé : 8 chiffres → `+228XXXXXXXX` ; sinon `+` suivi de 8 à 15 chiffres. Mot de passe ≥ 8 caractères. Pseudo 2 à 30 caractères. Nom réel ≤ 60.
+- Téléphone normalisé : 8 chiffres → `+228XXXXXXXX` ; sinon `+` suivi de 8 à 15 chiffres. Mot de passe ≥ 8 caractères. Pseudo 2 à 30 caractères. Nom réel obligatoire, 2 à 60 caractères, jamais renvoyé à d'autres que son titulaire.
 - `POST /api/auth/signup`, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me` (pseudo, nom réel).
 - Cookie `mvd_session` : `HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` en production, 30 jours. Seul le hachage SHA-256 du jeton est stocké.
 - Connexion : message unique « Numéro ou mot de passe incorrect » ; 5 échecs par numéro en 15 minutes → 429 « Trop d'essais, réessaie dans quelques minutes ».

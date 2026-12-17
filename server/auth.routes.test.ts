@@ -28,7 +28,7 @@ const post = (path: string, body: unknown, cookie = '') =>
 const cookieOf = (res: Response) => (res.headers.get('set-cookie') ?? '').split(';')[0];
 
 test('inscription : cookie de session sécurisé et /me', async () => {
-  const res = await post('/api/auth/signup', { phone: '90 00 00 01', password: 'motdepasse1', pseudo: 'Kossi' });
+  const res = await post('/api/auth/signup', { phone: '90 00 00 01', password: 'motdepasse1', pseudo: 'Kossi', real_name: 'Nom Réel' });
   assert.equal(res.status, 201);
   const raw = res.headers.get('set-cookie') ?? '';
   assert.match(raw, /mvd_session=/);
@@ -42,28 +42,28 @@ test('inscription : cookie de session sécurisé et /me', async () => {
 });
 
 test("inscription : reprend l'identifiant du téléphone s'il est libre, jamais celui d'un autre", async () => {
-  const a = await (await post('/api/auth/signup', { phone: '90000002', password: 'motdepasse1', pseudo: 'Ama', device_id: 'u_abc123' })).json();
+  const a = await (await post('/api/auth/signup', { phone: '90000002', password: 'motdepasse1', pseudo: 'Ama', real_name: 'Nom Réel', device_id: 'u_abc123' })).json();
   assert.equal(a.id, 'u_abc123');
-  const b = await (await post('/api/auth/signup', { phone: '90000003', password: 'motdepasse1', pseudo: 'Yao', device_id: 'u_abc123' })).json();
+  const b = await (await post('/api/auth/signup', { phone: '90000003', password: 'motdepasse1', pseudo: 'Yao', real_name: 'Nom Réel', device_id: 'u_abc123' })).json();
   assert.notEqual(b.id, 'u_abc123');
   assert.match(b.id, /^u_[a-z0-9]{12}$/);
 });
 
 test('inscription : même numéro écrit autrement → 409', async () => {
-  assert.equal((await post('/api/auth/signup', { phone: '90 00 00 04', password: 'motdepasse1', pseudo: 'Afi' })).status, 201);
-  const dup = await post('/api/auth/signup', { phone: '+22890000004', password: 'motdepasse1', pseudo: 'Afi2' });
+  assert.equal((await post('/api/auth/signup', { phone: '90 00 00 04', password: 'motdepasse1', pseudo: 'Afi', real_name: 'Nom Réel' })).status, 201);
+  const dup = await post('/api/auth/signup', { phone: '+22890000004', password: 'motdepasse1', pseudo: 'Afi2', real_name: 'Nom Réel' });
   assert.equal(dup.status, 409);
   assert.equal((await dup.json()).error, 'Ce numéro a déjà un compte.');
 });
 
 test('inscription invalide → 400 avec message', async () => {
-  const res = await post('/api/auth/signup', { phone: '90000009', password: 'court', pseudo: 'Edem' });
+  const res = await post('/api/auth/signup', { phone: '90000009', password: 'court', pseudo: 'Edem', real_name: 'Nom Réel' });
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /8 caractères/);
 });
 
 test('connexion : même message pour mauvais mot de passe et numéro inconnu, puis 429', async () => {
-  await post('/api/auth/signup', { phone: '90000005', password: 'motdepasse1', pseudo: 'Kafui' });
+  await post('/api/auth/signup', { phone: '90000005', password: 'motdepasse1', pseudo: 'Kafui', real_name: 'Nom Réel' });
   const ok = await post('/api/auth/login', { phone: '90 00 00 05', password: 'motdepasse1' });
   assert.equal(ok.status, 200);
   assert.match(ok.headers.get('set-cookie') ?? '', /mvd_session=/);
@@ -83,7 +83,7 @@ test('connexion : même message pour mauvais mot de passe et numéro inconnu, pu
 });
 
 test('déconnexion : la session ne vaut plus rien', async () => {
-  const res = await post('/api/auth/signup', { phone: '90000006', password: 'motdepasse1', pseudo: 'Dela' });
+  const res = await post('/api/auth/signup', { phone: '90000006', password: 'motdepasse1', pseudo: 'Dela', real_name: 'Nom Réel' });
   const cookie = cookieOf(res);
   const out = await post('/api/auth/logout', {}, cookie);
   assert.equal(out.status, 200);
@@ -95,7 +95,7 @@ test('déconnexion : la session ne vaut plus rien', async () => {
 test('PATCH /me : 401 sans session, met à jour le pseudo avec', async () => {
   const anon = await fetch(base + '/api/auth/me', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"pseudo":"X"}' });
   assert.equal(anon.status, 401);
-  const res = await post('/api/auth/signup', { phone: '90000007', password: 'motdepasse1', pseudo: 'Sena' });
+  const res = await post('/api/auth/signup', { phone: '90000007', password: 'motdepasse1', pseudo: 'Sena', real_name: 'Nom Réel' });
   const patched = await fetch(base + '/api/auth/me', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', cookie: cookieOf(res) },
@@ -105,16 +105,22 @@ test('PATCH /me : 401 sans session, met à jour le pseudo avec', async () => {
   const me = await patched.json();
   assert.equal(me.pseudo, 'Senam');
   assert.equal(me.real_name, 'Senam A.');
+  const cleared = await fetch(base + '/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', cookie: cookieOf(res) },
+    body: JSON.stringify({ real_name: '  ' }),
+  });
+  assert.equal(cleared.status, 400);
   const bad = await fetch(base + '/api/auth/me', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', cookie: cookieOf(res) },
-    body: JSON.stringify({ pseudo: 'a' }),
+    body: JSON.stringify({ pseudo: 'a', real_name: 'Nom Réel' }),
   });
   assert.equal(bad.status, 400);
 });
 
 test('la base ne contient ni mot de passe en clair ni jeton brut', async () => {
-  const res = await post('/api/auth/signup', { phone: '90000008', password: 'secretunique42', pseudo: 'Komla' });
+  const res = await post('/api/auth/signup', { phone: '90000008', password: 'secretunique42', pseudo: 'Komla', real_name: 'Nom Réel' });
   const token = cookieOf(res).split('=')[1];
   const dump = JSON.stringify([db.prepare('SELECT * FROM users').all(), db.prepare('SELECT * FROM sessions').all()]);
   assert.equal(dump.includes('secretunique42'), false);

@@ -29,7 +29,8 @@ export interface SignupInput {
   phone: string;
   password: string;
   pseudo: string;
-  realName: string | null;
+  /** Required, but private: never shown to other people. */
+  realName: string;
   deviceId: string | null;
 }
 
@@ -45,10 +46,11 @@ export function validateSignup(body: unknown): { ok: true; value: SignupInput } 
   if (password.length > 200) return { ok: false, error: 'Mot de passe trop long.' };
   const pseudo = typeof b.pseudo === 'string' ? b.pseudo.trim() : '';
   if (pseudo.length < 2 || pseudo.length > 30) return { ok: false, error: 'Ton pseudo doit faire entre 2 et 30 caractères.' };
-  const rawName = typeof b.real_name === 'string' ? b.real_name.trim() : '';
-  if (rawName.length > 60) return { ok: false, error: 'Le nom réel doit faire 60 caractères maximum.' };
+  const realName = typeof b.real_name === 'string' ? b.real_name.trim() : '';
+  if (realName.length < 2) return { ok: false, error: 'Ton nom réel est obligatoire (il ne sera pas visible par les autres).' };
+  if (realName.length > 60) return { ok: false, error: 'Le nom réel doit faire 60 caractères maximum.' };
   const deviceId = typeof b.device_id === 'string' && DEVICE_ID_RE.test(b.device_id) ? b.device_id : null;
-  return { ok: true, value: { phone, password, pseudo, realName: rawName || null, deviceId } };
+  return { ok: true, value: { phone, password, pseudo, realName, deviceId } };
 }
 
 /* ---------- Passwords ---------- */
@@ -217,8 +219,9 @@ export function createAuth(db: Database.Database) {
     }
     if (req.body?.real_name !== undefined) {
       const raw = typeof req.body.real_name === 'string' ? req.body.real_name.trim() : '';
+      if (raw.length < 2) return res.status(400).json({ error: 'Ton nom réel est obligatoire (il ne sera pas visible par les autres).' });
       if (raw.length > 60) return res.status(400).json({ error: 'Le nom réel doit faire 60 caractères maximum.' });
-      realName = raw || null;
+      realName = raw;
     }
     db.prepare('UPDATE users SET pseudo = ?, real_name = ? WHERE id = ?').run(pseudo, realName, user.id);
     res.json(toPublic(byId.get(user.id) as UserRow));
