@@ -173,7 +173,7 @@ export function EventsMap(props: EventsMapProps) {
     <MapContainer center={[center.lat, center.lng]} zoom={13} zoomControl={false} className="absolute inset-0" style={{ width: '100%', height: '100%' }}>
       <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} />
       <LeafletEventsController target={flyTarget} />
-      {userLocation && <LeafletMarker position={[userLocation.lat, userLocation.lng]} icon={mePin} interactive={false} />}
+      {userLocation && <LeafletMarker position={[userLocation.lat, userLocation.lng]} icon={mePin} interactive={false} keyboard={false} />}
       {events.map((e) => {
         const c = eventCoords(e)!;
         const isSel = selectedId === e.id;
@@ -296,7 +296,7 @@ export function EventMiniMap({ coords }: { coords: Coords }) {
       style={{ width: '100%', height: '100%' }}
     >
       <TileLayer url={TILE_URL} />
-      <LeafletMarker position={[coords.lat, coords.lng]} icon={foodPin} interactive={false} />
+      <LeafletMarker position={[coords.lat, coords.lng]} icon={foodPin} interactive={false} keyboard={false} />
     </MapContainer>
   );
 }

@@ -63,7 +63,7 @@ export function Chip({ active, icon: Icon, children, className, ...rest }: BtnPr
       type="button"
       aria-pressed={active}
       className={cx(
-        'shrink-0 inline-flex items-center gap-gutter-xs min-h-[40px] px-gutter-lg rounded-full font-label text-label-md transition duration-120 ease-state active:scale-95',
+        'shrink-0 inline-flex items-center gap-gutter-xs min-h-[44px] px-gutter-lg rounded-full font-label text-label-md transition duration-120 ease-state active:scale-95',
         active ? 'bg-primary text-on-primary shadow-sm' : 'bg-surface-container-lowest text-on-surface border border-outline-variant hover:bg-surface-container-low',
         className,
       )}

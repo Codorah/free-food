@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, MapPin, UserPlus, Utensils } from 'lucide-react';
 import { AnimatePresence, motion, type PanInfo } from 'motion/react';
 import { PrimaryButton, cx } from '../components/ui';
+import { useDialog } from '../lib/useDialog';
 
 interface Slide {
   title: string;
@@ -64,13 +65,20 @@ export default function Onboarding({ onSignup, onLogin }: { onSignup: () => void
     else if (info.offset.x > SWIPE || info.velocity.x > FLICK) go(Math.max(0, step - 1));
   };
 
+  const dialogRef = useDialog<HTMLDivElement>();
+
   return (
     <motion.div
+      ref={dialogRef}
+      data-layer
+      role="dialog"
+      aria-modal="true"
+      aria-label="Bienvenue sur Mivadounuu"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.24 }}
-      className="absolute inset-0 z-50 bg-surface overflow-y-auto overflow-x-hidden"
+      className="absolute inset-0 z-50 bg-surface overflow-y-auto overflow-x-hidden outline-none"
     >
       {step < 0 ? (
         <div className="min-h-full flex flex-col justify-between gap-gutter-xl px-page-margin py-gutter-xl">

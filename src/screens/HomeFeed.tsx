@@ -184,7 +184,7 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
         <CategoryChips filters={filters} setFilters={setFilters} />
       </header>
 
-      <main className="px-page-margin pb-gutter-xl flex flex-col gap-gutter-lg">
+      <div className="px-page-margin pb-gutter-xl flex flex-col gap-gutter-lg">
         <div className="flex items-baseline justify-between">
           <h1 className="font-headline text-headline-lg-mobile text-on-surface">À manger près de toi</h1>
           {!isLoading && !isError && (
@@ -282,7 +282,7 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
             )}
           </>
         )}
-      </main>
+      </div>
     </div>
   );
 }

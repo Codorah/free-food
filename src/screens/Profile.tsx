@@ -119,7 +119,7 @@ export default function Profile({
         <h1 className="font-headline text-headline-lg-mobile text-on-surface">Profil</h1>
       </header>
 
-      <main className="px-page-margin pb-gutter-xl flex flex-col gap-gutter-xl">
+      <div className="px-page-margin pb-gutter-xl flex flex-col gap-gutter-xl">
         {user ? (
           <section className="bg-surface-container-lowest rounded-xl p-gutter-lg border border-surface-container shadow-card flex flex-col gap-gutter-md">
             {editing ? (
@@ -128,7 +128,7 @@ export default function Profile({
               <div className="flex items-center gap-gutter-md">
                 <Avatar userId={MY_ID} label={user.pseudo} size={64} className="border-primary-container" />
                 <div className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
-                  <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-gutter-sm text-left min-h-[32px]">
+                  <button type="button" onClick={() => setEditing(true)} className="flex items-center gap-gutter-sm text-left min-h-[44px]">
                     <span className="font-headline text-headline-sm text-on-surface truncate">{user.pseudo}</span>
                     <Pencil size={16} className="text-primary shrink-0" aria-hidden />
                     <span className="sr-only">Modifier mon profil</span>
@@ -235,7 +235,7 @@ export default function Profile({
           <Row icon={Languages} label="Langue" value="Français" onClick={soon} />
           {user && <Row icon={LogOut} label="Se déconnecter" tone="danger" onClick={() => void logout().catch(() => toast.error('Déconnexion impossible, réessaie.'))} />}
         </section>
-      </main>
+      </div>
     </div>
   );
 }

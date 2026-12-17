@@ -4,6 +4,7 @@ import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { PrimaryButton, cx } from '../components/ui';
 import { useAuth } from '../lib/auth';
+import { useDialog } from '../lib/useDialog';
 
 type Mode = 'signup' | 'login';
 
@@ -106,6 +107,8 @@ export default function AuthScreen({
     }
   };
 
+  const dialogRef = useDialog<HTMLDivElement>(onClose);
+
   const switchTo = (m: Mode) => {
     setError(null);
     onModeChange(m);
@@ -117,7 +120,9 @@ export default function AuthScreen({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 16 }}
       transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-      className="absolute inset-0 z-[60] bg-surface overflow-y-auto"
+      ref={dialogRef}
+      data-layer
+      className="absolute inset-0 z-[60] bg-surface overflow-y-auto outline-none"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-title"

@@ -37,7 +37,7 @@ export default function MapScreen({ filters, setFilters, onOpenFilters, onOpenEv
   };
 
   return (
-    <div className="relative h-full w-full overflow-hidden bg-surface-container-low">
+    <div className="relative isolate h-full w-full overflow-hidden bg-surface-container-low">
       <EventsMap
         center={loc.coords}
         userLocation={loc.isReal ? loc.coords : null}
@@ -82,7 +82,7 @@ export default function MapScreen({ filters, setFilters, onOpenFilters, onOpenEv
               <p className="font-body text-body-sm text-on-surface-variant truncate">
                 {formatWhen(selected)} · {goingLabel(Number(selected.participant_count) || 0)}
               </p>
-              <button type="button" onClick={() => onOpenEvent(selected.id)} className="self-start inline-flex items-center gap-gutter-xs text-primary font-label text-label-md pt-gutter-xs min-h-[32px] hover:underline underline-offset-2">
+              <button type="button" onClick={() => onOpenEvent(selected.id)} className="self-start inline-flex items-center gap-gutter-xs text-primary font-label text-label-md min-h-[44px] hover:underline underline-offset-2">
                 Voir les détails
                 <ArrowRight size={15} aria-hidden />
               </button>

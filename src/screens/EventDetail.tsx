@@ -110,7 +110,7 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
     <div className="min-h-full flex flex-col">
       <TopBar left={<IconButton label="Retour" icon={ArrowLeft} onClick={onBack} />} title="Détails" right={<IconButton label="Partager" icon={Share2} onClick={share} />} />
 
-      <main className="px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-xl">
+      <div className="px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-xl">
         <div className="relative rounded-xl overflow-hidden bg-surface-container shadow-sm">
           <img src={eventImage(event)} alt="" className="w-full h-56 object-cover" />
           <div className="absolute top-gutter-md left-gutter-md flex flex-wrap items-center gap-gutter-sm">
@@ -192,7 +192,7 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
                 href={`https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-gutter-xs min-h-[36px] text-primary font-label text-label-md hover:underline underline-offset-2"
+                className="inline-flex items-center gap-gutter-xs min-h-[44px] text-primary font-label text-label-md hover:underline underline-offset-2"
               >
                 Itinéraire
                 <ExternalLink size={15} aria-hidden />
@@ -226,7 +226,7 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
                       setComment(p);
                       inputRef.current?.focus();
                     }}
-                    className="min-h-[36px] px-gutter-md rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface hover:bg-surface-container-low active:scale-95 transition duration-120"
+                    className="min-h-[44px] px-gutter-md rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface hover:bg-surface-container-low active:scale-95 transition duration-120"
                   >
                     {p}
                   </button>
@@ -286,7 +286,7 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
             </button>
           </form>
         </section>
-      </main>
+      </div>
     </div>
   );
 }

@@ -262,13 +262,13 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                 label="Lieu sur la carte"
                 error={errors.address}
                 hint={
-                  <button type="button" onClick={useMyPosition} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-primary min-h-[32px]">
+                  <button type="button" onClick={useMyPosition} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-primary min-h-[44px]">
                     <LocateFixed size={15} aria-hidden />
                     Ma position
                   </button>
                 }
               >
-                <div className="relative h-56 rounded-xl overflow-hidden border border-outline-variant">
+                <div className="relative isolate h-56 rounded-xl overflow-hidden border border-outline-variant">
                   <LocationPickerMap value={coords} onChange={setCoords} />
                   <span className="pointer-events-none absolute top-gutter-sm left-1/2 -translate-x-1/2 z-[500] px-gutter-md py-gutter-xs rounded-full bg-surface-container-lowest/95 shadow-sm font-label text-label-sm text-on-surface whitespace-nowrap">
                     Touche la carte pour placer l'épingle
@@ -338,7 +338,7 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                           setPreview(null);
                         }}
                         aria-label="Retirer la photo"
-                        className="absolute top-gutter-sm right-gutter-sm w-10 h-10 rounded-full bg-surface-container-lowest/90 text-on-surface flex items-center justify-center shadow-sm"
+                        className="absolute top-gutter-sm right-gutter-sm w-11 h-11 rounded-full bg-surface-container-lowest/90 text-on-surface flex items-center justify-center shadow-sm"
                       >
                         <X size={18} aria-hidden />
                       </button>

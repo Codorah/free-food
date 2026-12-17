@@ -41,11 +41,11 @@ export default function Agenda({ initialTab = 'going', onOpenEvent, onFind, onSh
         <div className="flex items-center justify-between">
           <h1 className="font-headline text-headline-lg-mobile text-on-surface">Mon agenda</h1>
           <div className="flex items-center gap-gutter-xs">
-            <button type="button" aria-label="Semaine précédente" onClick={() => setWeekStart((w) => addWeeks(w, -1))} className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low">
+            <button type="button" aria-label="Semaine précédente" onClick={() => setWeekStart((w) => addWeeks(w, -1))} className="w-11 h-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low">
               <ChevronLeft size={20} aria-hidden />
             </button>
             <span className="font-title text-title-md text-primary capitalize min-w-[118px] text-center">{monthLabel}</span>
-            <button type="button" aria-label="Semaine suivante" onClick={() => setWeekStart((w) => addWeeks(w, 1))} className="w-9 h-9 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low">
+            <button type="button" aria-label="Semaine suivante" onClick={() => setWeekStart((w) => addWeeks(w, 1))} className="w-11 h-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low">
               <ChevronRight size={20} aria-hidden />
             </button>
           </div>
@@ -61,15 +61,15 @@ export default function Agenda({ initialTab = 'going', onOpenEvent, onFind, onSh
                 key={d.toISOString()}
                 type="button"
                 aria-pressed={selected}
-                aria-label={format(d, 'EEEE d MMMM', { locale: fr })}
                 onClick={() => setDay(selected ? null : d)}
                 className={cx(
                   'flex flex-col items-center gap-gutter-xs py-gutter-sm rounded-md transition duration-120 active:scale-95',
                   selected ? 'bg-primary text-on-primary shadow-sm' : isToday ? 'bg-secondary-container text-on-secondary-container' : 'text-on-surface-variant hover:bg-surface-container-low',
                 )}
               >
-                <span className="font-label text-label-md capitalize">{format(d, 'EEEEE', { locale: fr })}</span>
+                <span className="font-label text-label-md capitalize" aria-hidden>{format(d, 'EEEEE', { locale: fr })}</span>
                 <span className="font-title text-title-md tabular-nums">{format(d, 'd')}</span>
+                <span className="sr-only">{format(d, 'EEEE MMMM', { locale: fr })}{dot ? ', il y a des événements' : ''}</span>
                 <span className={cx('w-1.5 h-1.5 rounded-full', dot ? (selected ? 'bg-on-primary' : 'bg-primary') : 'bg-transparent')} aria-hidden />
               </button>
             );
@@ -89,7 +89,7 @@ export default function Agenda({ initialTab = 'going', onOpenEvent, onFind, onSh
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={cx('min-h-[40px] rounded-full font-label text-label-md transition duration-120', tab === id ? 'bg-surface-container-lowest text-on-surface shadow-sm' : 'text-on-surface-variant')}
+              className={cx('min-h-[44px] rounded-full font-label text-label-md transition duration-120', tab === id ? 'bg-surface-container-lowest text-on-surface shadow-sm' : 'text-on-surface-variant')}
             >
               {label}
             </button>
@@ -97,7 +97,7 @@ export default function Agenda({ initialTab = 'going', onOpenEvent, onFind, onSh
         </div>
       </header>
 
-      <main className="px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-lg">
+      <div className="px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-lg">
         {isLoading ? (
           <Spinner />
         ) : shown.length === 0 ? (
@@ -143,7 +143,7 @@ export default function Agenda({ initialTab = 'going', onOpenEvent, onFind, onSh
             </section>
           ))
         )}
-      </main>
+      </div>
     </div>
   );
 }

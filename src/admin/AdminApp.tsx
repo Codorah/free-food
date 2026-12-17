@@ -207,7 +207,7 @@ function Organizers() {
       {data.map((r) => (
         <li key={r.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
           <div className="flex flex-wrap items-center gap-gutter-sm justify-between">
-            <h3 className="font-title text-title-lg text-on-surface">{r.org_name}</h3>
+            <h2 className="font-title text-title-lg text-on-surface">{r.org_name}</h2>
             <Status status={r.status} />
           </div>
           <p className="font-body text-body-md text-on-surface-variant">
@@ -245,9 +245,9 @@ function Boosts() {
       {data.map((b) => (
         <li key={b.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
           <div className="flex flex-wrap items-center gap-gutter-sm justify-between">
-            <h3 className="font-title text-title-lg text-on-surface">
+            <h2 className="font-title text-title-lg text-on-surface">
               {OFFER_LABEL[b.offer] ?? b.offer} · {fcfa(b.amount)}
-            </h3>
+            </h2>
             <Status status={b.status} />
           </div>
           <p className="font-body text-body-md text-on-surface">
@@ -281,7 +281,7 @@ function Reports() {
     <ul className="flex flex-col gap-gutter-md">
       {data.map((r) => (
         <li key={r.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
-          <h3 className="font-title text-title-lg text-on-surface">{r.event_name}</h3>
+          <h2 className="font-title text-title-lg text-on-surface">{r.event_name}</h2>
           <p className="font-body text-body-md text-on-surface">{r.reason || 'Sans motif'}</p>
           <p className="font-body text-body-sm text-on-surface-variant">
             Signalé par {r.reporter_name ?? 'un visiteur'} · {day(r.created_at)}
@@ -321,7 +321,7 @@ function Events() {
         {list.map((e) => (
           <li key={e.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
             <div className="flex flex-wrap items-center gap-gutter-sm justify-between">
-              <h3 className="font-title text-title-lg text-on-surface">{e.name}</h3>
+              <h2 className="font-title text-title-lg text-on-surface">{e.name}</h2>
               {e.featured_until && <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-primary text-on-primary font-label text-label-sm"><Star size={12} aria-hidden /> À la une jusqu'au {new Date(e.featured_until).toLocaleDateString('fr-FR')}</span>}
             </div>
             <p className="font-body text-body-md text-on-surface-variant">
@@ -373,7 +373,7 @@ function UsersTab() {
         {list.map((u) => (
           <li key={u.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
             <div className="flex flex-wrap items-center gap-gutter-sm">
-              <h3 className="font-title text-title-lg text-on-surface">{u.pseudo}</h3>
+              <h2 className="font-title text-title-lg text-on-surface">{u.pseudo}</h2>
               {u.verified ? <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-success font-label text-label-sm"><BadgeCheck size={12} aria-hidden /> Vérifié</span> : null}
               {u.role === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Organisateur</span>}
               {u.role !== 'organizer' && u.account_type === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label text-label-sm">Organisateur (en attente)</span>}
@@ -500,7 +500,7 @@ function Login({ onDone }: { onDone: () => void }) {
   };
   const input = 'w-full min-h-[48px] px-gutter-lg rounded-md bg-surface-container-lowest border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
   return (
-    <div className="min-h-[100dvh] bg-surface flex items-center justify-center px-page-margin">
+    <main className="min-h-[100dvh] bg-surface flex items-center justify-center px-page-margin">
       <form onSubmit={submit} className={cx(card, 'w-full max-w-sm p-gutter-xl flex flex-col gap-gutter-lg')}>
         <div className="flex items-center gap-gutter-sm">
           <div className="w-10 h-10 rounded-md bg-primary text-on-primary flex items-center justify-center">
@@ -535,7 +535,7 @@ function Login({ onDone }: { onDone: () => void }) {
           Retour à l'app
         </a>
       </form>
-    </div>
+    </main>
   );
 }
 

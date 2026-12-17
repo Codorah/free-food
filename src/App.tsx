@@ -90,6 +90,9 @@ export default function App() {
   const openEvent = (id: number) => open({ kind: 'detail', id });
   const feedProps = { filters, setFilters, onOpenFilters: () => open({ kind: 'filters' }), onOpenEvent: openEvent };
 
+  // While a full-screen layer is open, the screen behind can't be reached by Tab or a screen reader.
+  const layerOpen = !onboarded || shownAuth != null || (overlay != null && overlay.kind !== 'detail');
+
   const screenKey = overlay?.kind === 'detail' ? `event-${overlay.id}` : tab === 'agenda' ? `agenda-${agendaTab}` : tab;
 
   return (
@@ -97,7 +100,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="h-[100dvh] w-full bg-surface-container flex justify-center">
         <div className="relative w-full max-w-[440px] h-full bg-surface flex flex-col overflow-hidden sm:shadow-float">
-          <main ref={mainRef} className={tab === 'map' && overlay?.kind !== 'detail' ? 'flex-1 relative overflow-hidden' : 'flex-1 relative overflow-y-auto overscroll-contain'}>
+          <main ref={mainRef} inert={layerOpen} className={tab === 'map' && overlay?.kind !== 'detail' ? 'flex-1 relative overflow-hidden' : 'flex-1 relative overflow-y-auto overscroll-contain'}>
             {/* Each screen starts at the top: the scroll container is shared between screens. */}
             <AnimatePresence mode="wait" initial={false} onExitComplete={() => mainRef.current?.scrollTo(0, 0)}>
               <motion.div
@@ -144,7 +147,9 @@ export default function App() {
             </AnimatePresence>
           </main>
 
-          <BottomNav active={tab} onChange={goTab} />
+          <div inert={layerOpen} className="contents">
+            <BottomNav active={tab} onChange={goTab} />
+          </div>
 
           <AnimatePresence>
             {overlay?.kind === 'filters' && (

@@ -5,6 +5,7 @@ import { Chip, IconButton, PrimaryButton, cx } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { CATEGORIES, DEFAULT_FILTERS, MAX_KM, WHEN_OPTIONS, applyFilters, type CategoryId, type Filters } from '../lib/events';
 import { useLocation } from '../lib/location';
+import { useDialog } from '../lib/useDialog';
 
 export default function FiltersSheet({ initial, onApply, onClose }: { initial: Filters; onApply: (f: Filters) => void; onClose: () => void }) {
   const [draft, setDraft] = useState<Filters>(initial);
@@ -15,8 +16,12 @@ export default function FiltersSheet({ initial, onApply, onClose }: { initial: F
   const toggleType = (id: CategoryId) =>
     setDraft((d) => ({ ...d, types: d.types.includes(id) ? d.types.filter((t) => t !== id) : [...d.types, id] }));
 
+  const dialogRef = useDialog<HTMLDivElement>(onClose);
+
   return (
     <motion.div
+      ref={dialogRef}
+      data-layer
       role="dialog"
       aria-modal="true"
       aria-labelledby="filters-title"
@@ -24,7 +29,7 @@ export default function FiltersSheet({ initial, onApply, onClose }: { initial: F
       animate={{ y: 0 }}
       exit={{ y: '100%' }}
       transition={{ duration: 0.24, ease: [0.2, 0, 0, 1] }}
-      className="absolute inset-0 z-50 bg-surface flex flex-col"
+      className="absolute inset-0 z-50 bg-surface flex flex-col outline-none"
     >
       <header className="px-page-margin py-gutter-md border-b border-surface-container flex items-center justify-between">
         <IconButton label="Fermer les filtres" icon={X} onClick={onClose} />
@@ -40,7 +45,7 @@ export default function FiltersSheet({ initial, onApply, onClose }: { initial: F
         </button>
       </header>
 
-      <main className="flex-1 overflow-y-auto px-page-margin py-gutter-xl flex flex-col gap-section">
+      <div className="flex-1 overflow-y-auto px-page-margin py-gutter-xl flex flex-col gap-section">
         <section className="flex flex-col gap-gutter-md">
           <h2 className="flex items-center gap-gutter-sm font-title text-title-lg text-on-surface">
             <CalendarDays size={20} className="text-primary" aria-hidden />
@@ -83,7 +88,7 @@ export default function FiltersSheet({ initial, onApply, onClose }: { initial: F
             {!loc.isReal && (
               <p className="font-body text-body-sm text-on-surface-variant">
                 Distance calculée depuis le centre de Lomé.{' '}
-                <button type="button" onClick={() => loc.locate()} className="text-primary font-label underline-offset-2 hover:underline">
+                <button type="button" onClick={() => loc.locate()} className="inline-flex items-center min-h-[44px] text-primary font-label underline-offset-2 hover:underline">
                   Utiliser ma position
                 </button>
               </p>
@@ -118,7 +123,7 @@ export default function FiltersSheet({ initial, onApply, onClose }: { initial: F
             })}
           </div>
         </section>
-      </main>
+      </div>
 
       <footer className="bg-surface-container-lowest border-t border-surface-container px-page-margin pt-gutter-lg pb-[max(16px,env(safe-area-inset-bottom))]">
         <PrimaryButton onClick={() => onApply(draft)} disabled={count === 0}>

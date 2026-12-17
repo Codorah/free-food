@@ -9,6 +9,7 @@ import { NEED_ACCOUNT, request } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { markChatSeen, useChatMessages } from '../lib/chat';
 import { MY_ID, displayName } from '../lib/me';
+import { useDialog } from '../lib/useDialog';
 
 const sqlDate = (s: string) => new Date(s.includes('T') ? s : `${s.replace(' ', 'T')}Z`);
 
@@ -19,6 +20,7 @@ export default function CommunityChat({ onBack }: { onBack: () => void }) {
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const { data: messages, isLoading } = useChatMessages(4000);
+  const dialogRef = useDialog<HTMLDivElement>(onBack);
 
   const send = useMutation({
     mutationFn: (content: string) =>
@@ -38,7 +40,7 @@ export default function CommunityChat({ onBack }: { onBack: () => void }) {
   useEffect(() => markChatSeen(messages), [messages]);
 
   return (
-    <div className="absolute inset-0 z-40 bg-surface flex flex-col">
+    <div ref={dialogRef} data-layer role="dialog" aria-modal="true" aria-label="Discussion de la communauté" className="absolute inset-0 z-40 bg-surface flex flex-col outline-none">
       <TopBar left={<IconButton label="Retour" icon={ArrowLeft} onClick={onBack} />} title="Discussion de la communauté" />
 
       <div className="flex-1 overflow-y-auto px-page-margin py-gutter-lg flex flex-col gap-gutter-md">

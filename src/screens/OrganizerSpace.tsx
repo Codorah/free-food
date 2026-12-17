@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { IconButton, PrimaryButton, TopBar, cx } from '../components/ui';
 import { request } from '../lib/api';
+import { useDialog } from '../lib/useDialog';
 
 interface Offer {
   label: string;
@@ -116,19 +117,22 @@ function PromoteSheet({ event, me, onClose }: { event: OrgEvent; me: OrganizerMe
     },
     onError: (e) => toast.error(e.message),
   });
+  const dialogRef = useDialog<HTMLDivElement>(onClose);
   const total = me.offers[offer].amount + (offer === 'boost_banner' && design ? me.banner_design_price : 0);
 
   return (
     <motion.div className="absolute inset-0 z-[70] flex flex-col justify-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-      <button type="button" aria-label="Fermer" className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <button type="button" tabIndex={-1} aria-hidden="true" className="absolute inset-0 bg-black/40" onClick={onClose} />
       <motion.div
+        ref={dialogRef}
+        data-layer
         role="dialog"
         aria-modal="true"
         aria-labelledby="promote-title"
         initial={{ y: 40 }}
         animate={{ y: 0 }}
         exit={{ y: 40 }}
-        className="relative bg-surface rounded-t-xl p-page-margin pb-gutter-xl flex flex-col gap-gutter-md max-h-[90%] overflow-y-auto"
+        className="relative bg-surface rounded-t-xl p-page-margin pb-gutter-xl flex flex-col gap-gutter-md max-h-[90%] overflow-y-auto outline-none"
       >
         <div className="flex items-start justify-between gap-gutter-md">
           <h2 id="promote-title" className="font-headline text-headline-sm text-on-surface">
@@ -201,11 +205,12 @@ export default function OrganizerSpace({ onBack, onOpenEvent }: { onBack: () => 
   const totals = (me?.events ?? []).reduce((t, e) => ({ views: t.views + e.view_count, going: t.going + e.participant_count, comments: t.comments + e.comment_count }), { views: 0, going: 0, comments: 0 });
   const organizer = me?.role === 'organizer';
   const pending = me?.request?.status === 'pending';
+  const dialogRef = useDialog<HTMLDivElement>(onBack);
 
   return (
-    <motion.div initial={{ x: 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} className="absolute inset-0 z-50 bg-surface overflow-y-auto">
+    <motion.div ref={dialogRef} data-layer role="dialog" aria-modal="true" aria-label="Espace organisateur" initial={{ x: 24, opacity: 0 }} animate={{ x: 0, opacity: 1 }} className="absolute inset-0 z-50 bg-surface overflow-y-auto outline-none">
       <TopBar left={<IconButton label="Retour" icon={ArrowLeft} onClick={onBack} />} title="Espace organisateur" />
-      <main className="px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
+      <div className="px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
         {!me ? (
           <p className="font-body text-body-md text-on-surface-variant">{error ? error.message : 'Chargement…'}</p>
         ) : (
@@ -304,7 +309,7 @@ export default function OrganizerSpace({ onBack, onOpenEvent }: { onBack: () => 
             )}
           </>
         )}
-      </main>
+      </div>
       <AnimatePresence>{promote && me && <PromoteSheet key="promote" event={promote} me={me} onClose={() => setPromote(null)} />}</AnimatePresence>
     </motion.div>
   );
