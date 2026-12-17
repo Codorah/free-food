@@ -32,6 +32,9 @@ export interface SignupInput {
   pseudo: string;
   /** Required, but private: never shown to other people. */
   realName: string;
+  /** What they come for: finding meals ('user') or organizing events ('organizer', validated later by the admin). */
+  accountType: 'user' | 'organizer';
+  organization: { org_name: string; kind: string } | null;
 }
 
 /** Passwords anyone would try first. */
@@ -56,7 +59,14 @@ export function validateSignup(body: unknown): { ok: true; value: SignupInput } 
   const realName = typeof b.real_name === 'string' ? b.real_name.trim() : '';
   if (realName.length < 2) return { ok: false, error: 'Ton nom réel est obligatoire (il ne sera pas visible par les autres).' };
   if (realName.length > 60) return { ok: false, error: 'Le nom réel doit faire 60 caractères maximum.' };
-  return { ok: true, value: { phone, password, pseudo, realName } };
+  const accountType = b.account_type === 'organizer' ? 'organizer' : 'user';
+  let organization: SignupInput['organization'] = null;
+  if (accountType === 'organizer') {
+    const org = typeof b.org_name === 'string' ? b.org_name.trim() : '';
+    if (org.length < 2 || org.length > 80) return { ok: false, error: "Le nom de ton organisation est obligatoire (80 caractères maximum)." };
+    organization = { org_name: org, kind: typeof b.org_kind === 'string' ? b.org_kind.trim().slice(0, 40) : '' };
+  }
+  return { ok: true, value: { phone, password, pseudo, realName, accountType, organization } };
 }
 
 /* ---------- Passwords ---------- */
@@ -92,6 +102,9 @@ export interface PublicUser {
   pseudo: string;
   real_name: string | null;
   verified: boolean;
+  account_type: 'user' | 'organizer';
+  /** Validated organizer (badge, boosts). */
+  organizer: boolean;
 }
 
 interface UserRow {
@@ -101,6 +114,8 @@ interface UserRow {
   pseudo: string;
   real_name: string | null;
   verified: number;
+  account_type?: string;
+  role?: string;
 }
 
 export const SESSION_COOKIE = 'mvd_session';
@@ -115,7 +130,15 @@ const TOO_MANY = "Trop d'essais, réessaie dans quelques minutes.";
 export const NEED_ACCOUNT = 'Connecte-toi pour continuer.';
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
-const toPublic = (u: UserRow): PublicUser => ({ id: u.id, phone: u.phone, pseudo: u.pseudo, real_name: u.real_name, verified: Boolean(u.verified) });
+const toPublic = (u: UserRow): PublicUser => ({
+  id: u.id,
+  phone: u.phone,
+  pseudo: u.pseudo,
+  real_name: u.real_name,
+  verified: Boolean(u.verified),
+  account_type: u.account_type === 'organizer' ? 'organizer' : 'user',
+  organizer: u.role === 'organizer',
+});
 
 function readCookie(header: string | undefined, name: string): string | null {
   for (const part of (header ?? '').split(';')) {
@@ -136,7 +159,7 @@ function cookieHeader(value: string, maxAge: number): string {
   return `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`;
 }
 
-export function createAuth(db: Database.Database) {
+export function createAuth(db: Database.Database, hooks: { onSignup?: (userId: string, input: SignupInput) => void } = {}) {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id TEXT PRIMARY KEY,
@@ -153,6 +176,11 @@ export function createAuth(db: Database.Database) {
       expires_at INTEGER NOT NULL
     );
   `);
+
+  // Columns added after the first release: add them to existing databases.
+  const cols = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
+  if (!cols.includes('account_type')) db.exec("ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'user'");
+  if (!cols.includes('role')) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
 
   const byId = db.prepare('SELECT * FROM users WHERE id = ?');
   const byPhone = db.prepare('SELECT * FROM users WHERE phone = ?');
@@ -198,7 +226,7 @@ export function createAuth(db: Database.Database) {
     if (recent(ipKey, SIGNUP_WINDOW_MS, now).length >= MAX_SIGNUPS_PER_IP) return res.status(429).json({ error: TOO_MANY });
     const check = validateSignup(req.body);
     if ('error' in check) return res.status(400).json({ error: check.error });
-    const { phone, password, pseudo, realName } = check.value;
+    const { phone, password, pseudo, realName, accountType } = check.value;
     if (byPhone.get(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
     hit(ipKey, SIGNUP_WINDOW_MS, now);
     // Always a fresh id chosen by the server: an id sent by a client could be someone else's.
@@ -206,6 +234,8 @@ export function createAuth(db: Database.Database) {
     const hash = await hashPassword(password);
     if (byPhone.get(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
     insertUser.run(id, phone, hash, pseudo, realName);
+    if (accountType === 'organizer') db.prepare("UPDATE users SET account_type = 'organizer' WHERE id = ?").run(id);
+    hooks.onSignup?.(id, check.value);
     openSession(res, id);
     res.status(201).json(toPublic(byId.get(id) as UserRow));
   });

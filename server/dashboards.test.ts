@@ -1,0 +1,170 @@
+import { after, before, test } from 'node:test';
+import assert from 'node:assert/strict';
+import os from 'node:os';
+import type { AddressInfo } from 'node:net';
+import type { Server } from 'node:http';
+import Database from 'better-sqlite3';
+import express from 'express';
+import { registerApi } from './api.ts';
+import { hashPassword } from './auth.ts';
+
+// Fake admin for tests only. The real one is set in the server's environment, never in the repo.
+const ADMIN_EMAIL = 'admin@example.test';
+const ADMIN_PASSWORD = 'test-admin-pass';
+
+let server: Server;
+let base = '';
+let admin = '';
+let alice = '';
+let bob = '';
+let aliceId = '';
+let bobId = '';
+
+function send(method: string, p: string, body?: unknown, cookie = '', ip = '10.1.0.1') {
+  return fetch(base + p, {
+    method,
+    headers: { 'Content-Type': 'application/json', cookie, 'x-forwarded-for': ip },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+}
+const cookieOf = (res: Response) => (res.headers.get('set-cookie') ?? '').split(';')[0];
+
+async function signup(phone: string, pseudo: string) {
+  const res = await send('POST', '/api/auth/signup', { phone, password: 'motdepasse1', pseudo, real_name: `${pseudo} Réel` });
+  return { cookie: cookieOf(res), id: (await res.json()).id as string };
+}
+const event = (name: string) => ({ name, location: 'Tokoin', latitude: 6.15, longitude: 1.21, date: '2026-12-30', time: '12:00', type: 'Fête', food_certainty: 'confirmed', description: 'Riz' });
+
+before(async () => {
+  const app = express();
+  registerApi(app, new Database(':memory:'), os.tmpdir(), { adminEmail: 'Admin@Example.test', adminPasswordHash: await hashPassword(ADMIN_PASSWORD) });
+  await new Promise<void>((r) => (server = app.listen(0, () => r())));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  ({ cookie: alice, id: aliceId } = await signup('95000001', 'Alice'));
+  ({ cookie: bob, id: bobId } = await signup('95000002', 'Bob'));
+});
+after(() => server.close());
+
+test('admin: wrong password → 401, right one (email in any case) → session', async () => {
+  assert.equal((await send('POST', '/api/admin/login', { email: ADMIN_EMAIL, password: 'nope' })).status, 401);
+  const res = await send('POST', '/api/admin/login', { email: '  ADMIN@example.test ', password: ADMIN_PASSWORD });
+  assert.equal(res.status, 200);
+  admin = cookieOf(res);
+  assert.match(res.headers.get('set-cookie') ?? '', /HttpOnly/);
+  assert.equal((await (await send('GET', '/api/admin/me', undefined, admin)).json()).email, ADMIN_EMAIL);
+});
+
+test('admin: pages refused without the admin session, even for a signed-in user', async () => {
+  assert.equal((await send('GET', '/api/admin/stats')).status, 401);
+  assert.equal((await send('GET', '/api/admin/stats', undefined, alice)).status, 401);
+  assert.equal((await send('GET', '/api/admin/users', undefined, alice)).status, 401);
+});
+
+test('admin: stats, users with private details, verify a user', async () => {
+  const stats = await (await send('GET', '/api/admin/stats', undefined, admin)).json();
+  assert.equal(stats.users, 2);
+  const users = await (await send('GET', '/api/admin/users', undefined, admin)).json();
+  const a = users.find((u: { id: string }) => u.id === aliceId);
+  assert.equal(a.real_name, 'Alice Réel');
+  assert.equal(a.phone, '+22895000001');
+  assert.equal((await send('PATCH', `/api/admin/users/${bobId}`, { verified: true }, admin)).status, 200);
+  assert.equal((await (await send('GET', '/api/auth/me', undefined, bob)).json()).verified, true);
+});
+
+test('admin: reports listed and dismissed; event deleted with everything attached', async () => {
+  const { id } = await (await send('POST', '/api/events', event('À supprimer'), bob)).json();
+  await send('POST', `/api/events/${id}/join`, undefined, alice);
+  await send('POST', `/api/events/${id}/comments`, { content: 'hello' }, alice);
+  await send('POST', `/api/events/${id}/report`, { reason: 'Faux événement' }, alice);
+  const reports = await (await send('GET', '/api/admin/reports', undefined, admin)).json();
+  const r = reports.find((x: { event_id: number }) => x.event_id === id);
+  assert.equal(r.reason, 'Faux événement');
+  assert.equal(r.event_name, 'À supprimer');
+  assert.equal((await send('DELETE', `/api/admin/events/${id}`, undefined, admin)).status, 200);
+  assert.equal((await send('GET', `/api/events/${id}`)).status, 404);
+  const after = await (await send('GET', '/api/admin/reports', undefined, admin)).json();
+  assert.equal(after.some((x: { event_id: number }) => x.event_id === id), false);
+});
+
+test('admin: put an event « à la une » for N days', async () => {
+  const { id } = await (await send('POST', '/api/events', event('Mis en avant'), bob)).json();
+  assert.equal((await send('POST', `/api/admin/events/${id}/feature`, { days: 3 }, admin)).status, 200);
+  const list = await (await send('GET', '/api/events')).json();
+  assert.equal(list.find((e: { id: number }) => e.id === id).featured, 1);
+  await send('DELETE', `/api/admin/events/${id}/feature`, undefined, admin);
+  assert.equal((await (await send('GET', '/api/events')).json()).find((e: { id: number }) => e.id === id).featured, 0);
+});
+
+test('organizer: request → admin approves → boost own event → admin validates payment → featured', async () => {
+  assert.equal((await send('POST', '/api/organizer/request', { org_name: 'CUBE Lomé', kind: 'Event tech', contact: '90 00 00 00', message: 'Soirées démo' }, alice)).status, 201);
+  assert.equal((await send('POST', '/api/organizer/request', { org_name: 'CUBE Lomé', kind: 'Event tech', contact: '90' }, alice)).status, 409);
+  let me = await (await send('GET', '/api/organizer/me', undefined, alice)).json();
+  assert.equal(me.role, 'user');
+  assert.equal(me.request.status, 'pending');
+
+  const { id: eventId } = await (await send('POST', '/api/events', event('Démo night'), alice)).json();
+  assert.equal((await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost' }, alice)).status, 403);
+
+  const reqs = await (await send('GET', '/api/admin/organizer-requests', undefined, admin)).json();
+  assert.equal(reqs[0].org_name, 'CUBE Lomé');
+  assert.equal((await send('POST', `/api/admin/organizer-requests/${reqs[0].id}`, { status: 'approved' }, admin)).status, 200);
+
+  me = await (await send('GET', '/api/organizer/me', undefined, alice)).json();
+  assert.equal(me.role, 'organizer');
+  assert.equal(me.events[0].name, 'Démo night');
+
+  await send('GET', `/api/events/${eventId}`);
+  const detail = await (await send('GET', `/api/events/${eventId}`)).json();
+  assert.equal(detail.host_organizer, 1);
+  assert.equal(detail.host_name, 'Alice');
+  me = await (await send('GET', '/api/organizer/me', undefined, alice)).json();
+  assert.ok(me.events[0].view_count >= 2);
+
+  const { id: bobEvent } = await (await send('POST', '/api/events', event('Pas à Alice'), bob)).json();
+  assert.equal((await send('POST', '/api/organizer/boosts', { event_id: bobEvent, offer: 'boost' }, alice)).status, 403);
+  assert.equal((await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'gratuit' }, alice)).status, 400);
+  const boost = await (await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost_banner' }, alice)).json();
+  assert.equal(boost.amount, 5000);
+  assert.equal(boost.days, 7);
+  assert.equal(boost.status, 'pending');
+
+  const boosts = await (await send('GET', '/api/admin/boosts', undefined, admin)).json();
+  assert.equal(boosts[0].event_name, 'Démo night');
+  assert.equal((await send('POST', `/api/admin/boosts/${boosts[0].id}`, { status: 'approved' }, admin)).status, 200);
+  const list = await (await send('GET', '/api/events')).json();
+  assert.equal(list.find((e: { id: number }) => e.id === eventId).featured, 1);
+  const stats = await (await send('GET', '/api/admin/stats', undefined, admin)).json();
+  assert.equal(stats.revenue, 5000);
+});
+
+test('admin: 5 wrong passwords → 429', async () => {
+  let last = 0;
+  for (let i = 0; i < 6; i++) last = (await send('POST', '/api/admin/login', { email: ADMIN_EMAIL, password: 'faux' }, '', '10.9.9.9')).status;
+  assert.equal(last, 429);
+});
+
+test('admin disabled when not configured', async () => {
+  const app = express();
+  registerApi(app, new Database(':memory:'), os.tmpdir(), {});
+  const s = await new Promise<Server>((r) => {
+    const x = app.listen(0, () => r(x));
+  });
+  const url = `http://127.0.0.1:${(s.address() as AddressInfo).port}/api/admin/login`;
+  const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }) });
+  assert.equal(res.status, 503);
+  s.close();
+});
+
+test('signup as an event organizer creates the request automatically', async () => {
+  const bad = await send('POST', '/api/auth/signup', { phone: '95000010', password: 'motdepasse1', pseudo: 'Orga', real_name: 'Orga Réel', account_type: 'organizer' }, '', '10.1.0.2');
+  assert.equal(bad.status, 400); // organization name required
+  const res = await send('POST', '/api/auth/signup', { phone: '95000010', password: 'motdepasse1', pseudo: 'Orga', real_name: 'Orga Réel', account_type: 'organizer', org_name: 'Mariages Lomé', org_kind: 'Mariage' }, '', '10.1.0.2');
+  assert.equal(res.status, 201);
+  const user = await res.json();
+  assert.equal(user.account_type, 'organizer');
+  const me = await (await send('GET', '/api/organizer/me', undefined, cookieOf(res))).json();
+  assert.equal(me.request.status, 'pending');
+  assert.equal(me.request.org_name, 'Mariages Lomé');
+  const plain = await (await send('POST', '/api/auth/signup', { phone: '95000011', password: 'motdepasse1', pseudo: 'Mangeur', real_name: 'M Réel' }, '', '10.1.0.2')).json();
+  assert.equal(plain.account_type, 'user');
+});

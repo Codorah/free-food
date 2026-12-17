@@ -5,13 +5,20 @@ import type Database from 'better-sqlite3';
 import express from 'express';
 import multer from 'multer';
 import { createAuth } from './auth.js';
+import { type AdminConfig, createAdminRouter, createOrganizerRouter, migrateDashboards } from './dashboards.js';
 
 /**
  * Every /api route of the app. Reads are open to visitors; anything that writes
  * needs an account, and always uses the signed-in user's id (never one sent by
  * the client).
  */
-export function registerApi(app: express.Express, db: Database.Database, uploadDir: string): void {
+export function registerApi(
+  app: express.Express,
+  db: Database.Database,
+  uploadDir: string,
+  // Admin login comes from the server's environment (ADMIN_EMAIL, ADMIN_PASSWORD_HASH), never from the code.
+  admin: AdminConfig = { adminEmail: process.env.ADMIN_EMAIL, adminPasswordHash: process.env.ADMIN_PASSWORD_HASH },
+): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -62,7 +69,14 @@ export function registerApi(app: express.Express, db: Database.Database, uploadD
     );
   `);
 
-  const auth = createAuth(db);
+  const auth = createAuth(db, {
+    // « J'organise des événements » at sign-up: the request waits for the admin's validation.
+    onSignup: (userId, input) => {
+      if (!input.organization) return;
+      db.prepare('INSERT INTO organizer_requests (user_id, org_name, kind) VALUES (?, ?, ?)').run(userId, input.organization.org_name, input.organization.kind);
+    },
+  });
+  migrateDashboards(db);
   // Photos are kept in memory, checked by their first bytes, then written under a name we choose.
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD, files: 1 } }).single('image');
 
@@ -80,6 +94,8 @@ export function registerApi(app: express.Express, db: Database.Database, uploadD
   );
   app.use('/api', auth.session);
   app.use('/api/auth', auth.router);
+  app.use('/api/organizer', createOrganizerRouter(db, auth.requireUser));
+  app.use('/api/admin', createAdminRouter(db, admin));
 
   /** At most 30 writes per minute per account. */
   const writes = new Map<string, number[]>();
@@ -118,17 +134,25 @@ export function registerApi(app: express.Express, db: Database.Database, uploadD
         `SELECT e.*,
         (SELECT COUNT(*) FROM participants WHERE event_id = e.id) as participant_count,
         (SELECT COUNT(*) FROM comments WHERE event_id = e.id) as comment_count,
-        EXISTS(SELECT 1 FROM participants WHERE event_id = e.id AND user_email = ?) as is_going
+        EXISTS(SELECT 1 FROM participants WHERE event_id = e.id AND user_email = ?) as is_going,
+        (COALESCE(e.featured_until, 0) > ?) as featured,
+        (SELECT role = 'organizer' FROM users WHERE id = e.reporter_email) as host_organizer
         FROM events e
         ORDER BY date ASC, time ASC`,
       )
-      .all(user);
+      .all(user, Date.now());
     res.json(events);
   });
 
   app.get('/api/events/:id', (req, res) => {
-    const event = db.prepare('SELECT * FROM events WHERE id = ?').get(req.params.id);
+    const event = db
+      .prepare(
+        `SELECT e.*, (COALESCE(e.featured_until, 0) > ?) as featured, u.pseudo AS host_name, (u.role = 'organizer') AS host_organizer
+        FROM events e LEFT JOIN users u ON u.id = e.reporter_email WHERE e.id = ?`,
+      )
+      .get(Date.now(), req.params.id);
     if (!event) return res.status(404).json({ error: 'Event not found' });
+    db.prepare('UPDATE events SET view_count = view_count + 1 WHERE id = ?').run(req.params.id);
     const participants = db
       .prepare('SELECT p.user_email, u.pseudo AS user_name FROM participants p LEFT JOIN users u ON u.id = p.user_email WHERE p.event_id = ?')
       .all(req.params.id);
