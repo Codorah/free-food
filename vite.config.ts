@@ -11,11 +11,11 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
       manifest: {
-        name: 'Free Food Togo',
-        short_name: 'Free Food',
-        description: 'Trouvez et partagez de la nourriture gratuite à Lomé',
-        theme_color: '#f97316',
-        background_color: '#fffdfa',
+        name: 'Mivadounuu',
+        short_name: 'Mivadounuu',
+        description: 'Trouve et partage les événements où l\'on mange gratuitement à Lomé',
+        theme_color: '#fdf5ee',
+        background_color: '#fdf5ee',
         display: 'standalone',
         icons: [
           {

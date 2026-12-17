@@ -9,7 +9,8 @@ import multer from "multer";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const dbPath = process.env.VERCEL ? path.join("/tmp", "freefood.db") : "freefood.db";
+const dbPath = process.env.DB_PATH || (process.env.VERCEL ? path.join("/tmp", "freefood.db") : "freefood.db");
+const port = Number(process.env.PORT) || 3000;
 const db = new Database(dbPath);
 
 const uploadDir = path.join(__dirname, "public", "uploads");
@@ -104,13 +105,21 @@ if (eventCount.count === 0) {
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `);
 
+    // Seed events may use `day_offset` (days from today) instead of a fixed date,
+    // so the demo data never ends up entirely in the past.
+    const isoDay = (offset: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + offset);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    };
+
     for (const event of initialData) {
       insert.run(
         event.name,
         event.location,
         event.latitude,
         event.longitude,
-        event.date,
+        typeof event.day_offset === "number" ? isoDay(event.day_offset) : event.date,
         event.time,
         event.type,
         event.food_certainty,
@@ -137,12 +146,15 @@ async function createServer() {
     res.json({ url });
   });
   app.get("/api/events", (req, res) => {
+    const user = typeof req.query.user === "string" ? req.query.user : "";
     const events = db.prepare(`
-      SELECT e.*, 
-      (SELECT COUNT(*) FROM participants WHERE event_id = e.id) as participant_count
-      FROM events e 
-      ORDER BY date ASC
-    `).all();
+      SELECT e.*,
+      (SELECT COUNT(*) FROM participants WHERE event_id = e.id) as participant_count,
+      (SELECT COUNT(*) FROM comments WHERE event_id = e.id) as comment_count,
+      EXISTS(SELECT 1 FROM participants WHERE event_id = e.id AND user_email = ?) as is_going
+      FROM events e
+      ORDER BY date ASC, time ASC
+    `).all(user);
     res.json(events);
   });
 
@@ -193,9 +205,16 @@ async function createServer() {
     res.json({ success: true });
   });
 
+  app.delete("/api/events/:id/join", (req, res) => {
+    const { user_email } = req.body;
+    db.prepare("DELETE FROM participants WHERE event_id = ? AND user_email = ?").run(req.params.id, user_email);
+    res.json({ success: true });
+  });
+
   app.post("/api/events/:id/comments", (req, res) => {
     const { user_email, content } = req.body;
     const event_id = req.params.id;
+    if (typeof content !== "string" || !content.trim()) return res.status(400).json({ error: "Content is required" });
     db.prepare("INSERT INTO comments (event_id, user_email, content) VALUES (?, ?, ?)").run(event_id, user_email, content);
     res.json({ success: true });
   });
@@ -234,7 +253,7 @@ async function createServer() {
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: { middlewareMode: true, hmr: process.env.HMR_PORT ? { port: Number(process.env.HMR_PORT) } : undefined },
       appType: "spa",
     });
     app.use(vite.middlewares);
@@ -252,8 +271,8 @@ const appPromise = createServer();
 
 if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
   appPromise.then(app => {
-    app.listen(3000, "0.0.0.0", () => {
-      console.log(`Server running on http://localhost:3000`);
+    app.listen(port, "0.0.0.0", () => {
+      console.log(`Server running on http://localhost:${port}`);
     });
   });
 }

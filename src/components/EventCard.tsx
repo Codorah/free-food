@@ -1,0 +1,54 @@
+import { Clock, MapPin } from 'lucide-react';
+import { categoryOf, eventDistance, eventImage, formatKm, formatWhen, type Coords, type EventSummary } from '../lib/events';
+import { AvatarStack, CertaintyLabel, Tag, cx } from './ui';
+
+export function goingLabel(n: number) {
+  return n === 0 ? 'Sois le premier à y aller' : `${n} y ${n > 1 ? 'vont' : 'va'}`;
+}
+
+export default function EventCard({ event, from, onOpen }: { event: EventSummary; from: Coords; onOpen: (id: number) => void }) {
+  const cat = categoryOf(event.type);
+  const km = formatKm(eventDistance(event, from));
+  const going = Number(event.participant_count) || 0;
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(event.id)}
+      className="text-left w-full bg-surface-container-lowest rounded-xl p-gutter-md shadow-card border border-surface-container flex flex-col gap-gutter-md active:scale-[0.99] transition duration-120 ease-state hover:shadow-float"
+    >
+      <div className="relative w-full h-44 rounded-md overflow-hidden bg-surface-container">
+        <img src={eventImage(event)} alt="" loading="lazy" className="w-full h-full object-cover" />
+        <Tag className="absolute top-gutter-sm left-gutter-sm">
+          <cat.icon size={14} aria-hidden />
+          {cat.label}
+        </Tag>
+        {km && (
+          <Tag tone="white" className="absolute top-gutter-sm right-gutter-sm tabular-nums">
+            {km}
+          </Tag>
+        )}
+      </div>
+
+      <div className="flex flex-col gap-gutter-xs px-gutter-xs">
+        <h2 className="font-title text-title-lg text-on-surface line-clamp-2">{event.name}</h2>
+        <p className="flex items-center gap-gutter-xs text-on-surface-variant font-body text-body-sm">
+          <Clock size={15} className="text-primary shrink-0" aria-hidden />
+          {formatWhen(event)}
+        </p>
+        <p className="flex items-center gap-gutter-xs text-on-surface-variant font-body text-body-sm">
+          <MapPin size={15} className="text-primary shrink-0" aria-hidden />
+          <span className="truncate">{event.location}</span>
+        </p>
+      </div>
+
+      <div className="flex items-center justify-between px-gutter-xs pt-gutter-sm border-t border-surface-container">
+        <span className="flex items-center gap-gutter-sm">
+          <AvatarStack count={going} size={26} />
+          <span className={cx('font-label text-label-md tabular-nums', going ? 'text-primary' : 'text-on-surface-variant')}>{goingLabel(going)}</span>
+        </span>
+        <CertaintyLabel value={event.food_certainty} />
+      </div>
+    </button>
+  );
+}

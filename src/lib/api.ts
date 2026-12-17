@@ -1,0 +1,86 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import type { EventDetail, EventSummary } from './events';
+import { MY_ID } from './me';
+
+async function request<T>(url: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(url, init);
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `Erreur ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+export function useEvents() {
+  return useQuery({
+    queryKey: ['events'],
+    queryFn: () => request<EventSummary[]>(`/api/events?user=${encodeURIComponent(MY_ID)}`),
+    refetchInterval: 60_000,
+  });
+}
+
+export function useEvent(id: number) {
+  return useQuery({
+    queryKey: ['event', id],
+    queryFn: () => request<EventDetail>(`/api/events/${id}`),
+    refetchInterval: 20_000,
+  });
+}
+
+export function useToggleGoing(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (going: boolean) =>
+      request(`/api/events/${id}/join`, json(going ? 'POST' : 'DELETE', { user_email: MY_ID })),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['event', id] });
+      qc.invalidateQueries({ queryKey: ['events'] });
+    },
+  });
+}
+
+export function useAddComment(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (content: string) => request(`/api/events/${id}/comments`, json('POST', { user_email: MY_ID, content })),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['event', id] });
+      qc.invalidateQueries({ queryKey: ['events'] });
+    },
+  });
+}
+
+export interface NewEvent {
+  name: string;
+  type: string;
+  date: string;
+  time: string;
+  location: string;
+  latitude: number;
+  longitude: number;
+  description: string | null;
+  food_certainty: string;
+  photo: File | null;
+}
+
+export function useCreateEvent() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ photo, ...event }: NewEvent) => {
+      let poster_url: string | null = null;
+      if (photo) {
+        const form = new FormData();
+        form.append('image', photo);
+        poster_url = (await request<{ url: string }>('/api/upload', { method: 'POST', body: form })).url;
+      }
+      return request<{ id: number }>('/api/events', json('POST', { ...event, poster_url, reporter_email: MY_ID }));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['events'] }),
+  });
+}

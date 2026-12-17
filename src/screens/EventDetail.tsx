@@ -1,0 +1,282 @@
+import { useMemo, useRef, useState } from 'react';
+import { MapContainer, Marker, TileLayer } from 'react-leaflet';
+import { formatDistanceToNowStrict } from 'date-fns';
+import { fr } from 'date-fns/locale';
+import { ArrowLeft, CalendarDays, CircleCheck, ExternalLink, MapPin, MessageCircle, PartyPopper, Send, Share2, Users, Utensils, UtensilsCrossed } from 'lucide-react';
+import toast from 'react-hot-toast';
+import { TILE_ATTRIBUTION, TILE_URL, foodPin } from '../components/mapPins';
+import { Avatar, AvatarStack, CertaintyLabel, EmptyState, IconButton, PrimaryButton, Spinner, Tag, TopBar, cx } from '../components/ui';
+import { useAddComment, useEvent, useToggleGoing } from '../lib/api';
+import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, type EventDetail as Detail } from '../lib/events';
+import { useLocation } from '../lib/location';
+import { MY_ID, displayName } from '../lib/me';
+
+/** SQLite CURRENT_TIMESTAMP is UTC without a zone marker. */
+const sqlDate = (s: string) => new Date(s.includes('T') ? s : `${s.replace(' ', 'T')}Z`);
+const ago = (s: string) => `il y a ${formatDistanceToNowStrict(sqlDate(s), { locale: fr })}`;
+
+const COORDINATION_PROMPTS = ['Qui part du même quartier que moi ?', 'On se retrouve où avant ?', 'Il en reste encore ?'];
+
+function shareText(e: Detail) {
+  const url = `${window.location.origin}/?event=${e.id}`;
+  return { url, text: `🍲 ${e.name}\n${formatWhen(e)} · ${e.location}\nOn y va ensemble ? 👉 ${url}` };
+}
+
+export default function EventDetail({ eventId, onBack }: { eventId: number; onBack: () => void }) {
+  const { data: event, isLoading, isError } = useEvent(eventId);
+  const toggleGoing = useToggleGoing(eventId);
+  const addComment = useAddComment(eventId);
+  const loc = useLocation();
+  const [comment, setComment] = useState('');
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const comments = useMemo(() => [...(event?.comments ?? [])].sort((a, b) => sqlDate(a.created_at).getTime() - sqlDate(b.created_at).getTime()), [event?.comments]);
+
+  if (isLoading) {
+    return (
+      <div className="min-h-full flex flex-col">
+        <TopBar left={<IconButton label="Retour" icon={ArrowLeft} onClick={onBack} />} title="Détails" />
+        <Spinner className="flex-1" />
+      </div>
+    );
+  }
+
+  if (isError || !event) {
+    return (
+      <div className="min-h-full flex flex-col">
+        <TopBar left={<IconButton label="Retour" icon={ArrowLeft} onClick={onBack} />} title="Détails" />
+        <div className="p-page-margin">
+          <EmptyState icon={UtensilsCrossed} title="Événement introuvable" text="Il a peut-être été supprimé, ou le lien est incorrect." action={<PrimaryButton className="w-auto min-h-[44px]" onClick={onBack}>Retour aux événements</PrimaryButton>} />
+        </div>
+      </div>
+    );
+  }
+
+  const cat = categoryOf(event.type);
+  const ids = event.participants.map((p) => p.user_email);
+  const isGoing = ids.includes(MY_ID);
+  const count = ids.length;
+  const others = ids.filter((id) => id !== MY_ID);
+  const coords = eventCoords(event);
+  const km = formatKm(eventDistance(event, loc.coords));
+  const past = isPastDay(event);
+  const isHost = event.reporter_email === MY_ID;
+
+  const onToggle = () =>
+    toggleGoing.mutate(!isGoing, {
+      onSuccess: () => toast.success(isGoing ? 'Ok, tu ne viens plus.' : 'Super, tu y vas ! 🎉'),
+      onError: () => toast.error("Ça n'a pas marché, réessaie."),
+    });
+
+  const share = async () => {
+    const { url, text } = shareText(event);
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: event.name, text, url });
+      } catch {
+        /* user cancelled */
+      }
+    } else shareWhatsApp();
+  };
+  const shareWhatsApp = () => window.open(`https://wa.me/?text=${encodeURIComponent(shareText(event).text)}`, '_blank', 'noopener');
+
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    const content = comment.trim();
+    if (!content) return;
+    addComment.mutate(content, { onSuccess: () => setComment(''), onError: () => toast.error("Le message n'est pas parti, réessaie.") });
+  };
+
+  const whoText =
+    count === 0
+      ? 'Personne pour le moment. Lance le mouvement !'
+      : isGoing
+        ? others.length === 0
+          ? 'Toi, pour le moment'
+          : `Toi et ${others.length} ${others.length > 1 ? 'autres personnes' : 'autre personne'}`
+        : `${count} ${count > 1 ? 'personnes y vont' : 'personne y va'}`;
+
+  return (
+    <div className="min-h-full flex flex-col">
+      <TopBar left={<IconButton label="Retour" icon={ArrowLeft} onClick={onBack} />} title="Détails" right={<IconButton label="Partager" icon={Share2} onClick={share} />} />
+
+      <main className="px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-xl">
+        <div className="relative rounded-xl overflow-hidden bg-surface-container shadow-sm">
+          <img src={eventImage(event)} alt="" className="w-full h-56 object-cover" />
+          <div className="absolute top-gutter-md left-gutter-md flex flex-wrap items-center gap-gutter-sm">
+            <Tag>
+              <cat.icon size={14} aria-hidden />
+              {cat.label}
+            </Tag>
+            <Tag tone="white">
+              <Utensils size={14} aria-hidden />
+              Nourriture gratuite
+            </Tag>
+          </div>
+        </div>
+
+        <section className="flex flex-col gap-gutter-md">
+          <div className="flex flex-col gap-gutter-sm">
+            <CertaintyLabel value={event.food_certainty} />
+            <h1 className="font-headline text-headline-lg-mobile text-on-surface text-balance">{event.name}</h1>
+          </div>
+
+          <div className="bg-surface-container-lowest rounded-xl p-gutter-lg border border-surface-container flex flex-col gap-gutter-md">
+            <div className="flex items-center gap-gutter-md">
+              <span className="w-10 h-10 rounded-md bg-surface-container-low text-primary flex items-center justify-center shrink-0">
+                <CalendarDays size={20} aria-hidden />
+              </span>
+              <div className="flex flex-col min-w-0">
+                <span className="font-title text-title-md text-on-surface">{formatWhen(event)}</span>
+                <span className="font-body text-body-sm text-on-surface-variant">Partagé {ago(event.created_at)}</span>
+              </div>
+            </div>
+            <div className="flex items-center gap-gutter-md">
+              <span className="w-10 h-10 rounded-md bg-surface-container-low text-primary flex items-center justify-center shrink-0">
+                <MapPin size={20} aria-hidden />
+              </span>
+              <div className="flex flex-col min-w-0">
+                <span className="font-title text-title-md text-on-surface">{event.location}</span>
+                {km && <span className="font-body text-body-sm text-on-surface-variant">{loc.isReal ? `À ${km} de toi` : `À ${km} du centre de Lomé`}</span>}
+              </div>
+            </div>
+          </div>
+
+          {past ? (
+            <p className="text-center font-body text-body-md text-on-surface-variant bg-surface-container-low rounded-full py-gutter-md">Cet événement est terminé.</p>
+          ) : (
+            <PrimaryButton variant={isGoing ? 'success' : 'primary'} icon={isGoing ? CircleCheck : PartyPopper} loading={toggleGoing.isPending} onClick={onToggle} aria-pressed={isGoing}>
+              {isGoing ? 'Tu y vas !' : "J'y vais"}
+            </PrimaryButton>
+          )}
+          <PrimaryButton variant="outline" icon={MessageCircle} onClick={shareWhatsApp} className="min-h-[48px]">
+            Prévenir mes amis sur WhatsApp
+          </PrimaryButton>
+        </section>
+
+        {event.description && (
+          <section className="flex flex-col gap-gutter-sm">
+            <h2 className="font-headline text-headline-sm text-on-surface">Au menu</h2>
+            <p className="font-body text-body-md text-on-surface-variant text-pretty whitespace-pre-line">{event.description}</p>
+          </section>
+        )}
+
+        {coords && (
+          <section className="flex flex-col gap-gutter-sm">
+            <div className="flex items-center justify-between">
+              <h2 className="font-headline text-headline-sm text-on-surface">Le lieu</h2>
+              <a
+                href={`https://www.google.com/maps/dir/?api=1&destination=${coords.lat},${coords.lng}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-gutter-xs min-h-[36px] text-primary font-label text-label-md hover:underline underline-offset-2"
+              >
+                Itinéraire
+                <ExternalLink size={15} aria-hidden />
+              </a>
+            </div>
+            <div className="relative h-40 rounded-xl overflow-hidden border border-surface-container">
+              <MapContainer
+                center={[coords.lat, coords.lng]}
+                zoom={15}
+                zoomControl={false}
+                dragging={false}
+                scrollWheelZoom={false}
+                doubleClickZoom={false}
+                touchZoom={false}
+                keyboard={false}
+                style={{ width: '100%', height: '100%' }}
+              >
+                <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} />
+                <Marker position={[coords.lat, coords.lng]} icon={foodPin} interactive={false} />
+              </MapContainer>
+            </div>
+          </section>
+        )}
+
+        <section className="flex flex-col gap-gutter-md">
+          <div className="flex items-center justify-between">
+            <h2 className="font-headline text-headline-sm text-on-surface">Qui y va</h2>
+            <span className="font-label text-label-md text-primary tabular-nums">{count > 0 ? `${count} ${count > 1 ? 'vont' : 'va'} y aller` : ''}</span>
+          </div>
+          <div className="bg-surface-container-lowest rounded-xl p-gutter-md border border-surface-container flex items-center gap-gutter-md">
+            {count > 0 ? <AvatarStack ids={isGoing ? [MY_ID, ...others] : ids} size={40} max={4} /> : <Users size={24} className="text-primary mx-gutter-sm" aria-hidden />}
+            <span className="font-body text-body-md text-on-surface min-w-0">{whoText}</span>
+          </div>
+          {!past && (
+            <div className="bg-secondary-container/40 rounded-xl p-gutter-md flex flex-col gap-gutter-sm">
+              <p className="font-title text-title-md text-on-secondary-container">On y va ensemble ?</p>
+              <p className="font-body text-body-sm text-on-surface-variant">Propose un point de rendez-vous ou demande qui part de ton quartier.</p>
+              <div className="flex flex-wrap gap-gutter-sm">
+                {COORDINATION_PROMPTS.map((p) => (
+                  <button
+                    key={p}
+                    type="button"
+                    onClick={() => {
+                      setComment(p);
+                      inputRef.current?.focus();
+                    }}
+                    className="min-h-[36px] px-gutter-md rounded-full bg-surface-container-lowest border border-outline-variant font-label text-label-md text-on-surface hover:bg-surface-container-low active:scale-95 transition duration-120"
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+
+        <section className="flex flex-col gap-gutter-md">
+          <h2 className="font-headline text-headline-sm text-on-surface">Discussion ({comments.length})</h2>
+          {comments.length === 0 ? (
+            <p className="font-body text-body-md text-on-surface-variant">Pas encore de message. Pose une question ou dis bonjour !</p>
+          ) : (
+            <ul className="flex flex-col gap-gutter-md">
+              {comments.map((c) => {
+                const mine = c.user_email === MY_ID;
+                const host = c.user_email === event.reporter_email;
+                return (
+                  <li key={c.id} className={cx('rounded-xl p-gutter-md border flex items-start gap-gutter-md', mine ? 'bg-surface-container-low border-surface-container-high' : 'bg-surface-container-lowest border-surface-container')}>
+                    <Avatar userId={c.user_email} size={36} />
+                    <div className="flex flex-col gap-gutter-xs min-w-0">
+                      <div className="flex flex-wrap items-baseline gap-x-gutter-sm">
+                        <span className="font-title text-title-md text-on-surface">
+                          {displayName(c.user_email)}
+                          {host && <span className="text-primary"> · Organisateur</span>}
+                        </span>
+                        <span className="font-body text-body-sm text-on-surface-variant">{ago(c.created_at)}</span>
+                      </div>
+                      <p className="font-body text-body-md text-on-surface-variant break-words">{c.content}</p>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <form onSubmit={send} className="flex items-center gap-gutter-sm">
+            <label className="flex-1">
+              <span className="sr-only">Ton message</span>
+              <input
+                ref={inputRef}
+                type="text"
+                value={comment}
+                onChange={(e) => setComment(e.target.value)}
+                maxLength={500}
+                placeholder={isHost ? 'Donne des nouvelles aux invités…' : 'Pose une question ou dis bonjour…'}
+                className="w-full min-h-[48px] px-gutter-lg rounded-full bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md"
+              />
+            </label>
+            <button
+              type="submit"
+              aria-label="Envoyer"
+              disabled={!comment.trim() || addComment.isPending}
+              className="w-12 h-12 rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0 disabled:opacity-50 active:scale-95 transition duration-120"
+            >
+              <Send size={19} aria-hidden />
+            </button>
+          </form>
+        </section>
+      </main>
+    </div>
+  );
+}
