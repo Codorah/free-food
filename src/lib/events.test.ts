@@ -46,3 +46,18 @@ test("rankToday : en cours d'abord, puis à venir, puis plus tôt (ordre stable)
   assert.deepEqual(rankToday(events, now).map((e) => e.id), [4, 5, 3, 1, 2]);
   assert.equal(events[0].id, 1); // pas de mutation de l'entrée
 });
+
+test('nowBadge : limites exactes', () => {
+  assert.equal(nowBadge(at('19:00'), now).label, 'Dans 1 h'); // exactement 60 min
+  assert.equal(nowBadge(at('18:59'), now).label, 'Dans 59 min');
+  assert.deepEqual(nowBadge(at('15:00'), now), { label: "Plus tôt aujourd'hui", live: false }); // exactement -180 min
+  assert.equal(nowBadge(at('15:01'), now).label, 'En cours');
+});
+
+test('splitFeed : sans heure va dans « aujourd’hui », « Demain » franchit la fin du mois', () => {
+  const { today } = splitFeed([{ id: 1, date: '2026-12-17', time: null }], now);
+  assert.equal(today.length, 1);
+  const endOfMonth = new Date(2026, 11, 31, 10, 0);
+  const { later } = splitFeed([{ id: 2, date: '2027-01-01', time: '12:00' }], endOfMonth);
+  assert.deepEqual(later.map((d) => d.label), ['Demain']);
+});

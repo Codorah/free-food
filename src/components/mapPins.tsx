@@ -4,8 +4,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MapPin, Utensils } from 'lucide-react';
 import { categoryOf } from '../lib/events';
 
-export const TILE_URL = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-export const TILE_ATTRIBUTION = '&copy; OpenStreetMap &copy; CARTO';
+export const TILE_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+export const TILE_ATTRIBUTION = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>';
 
 const svg = (node: ReactElement) => renderToStaticMarkup(node);
 const toSvgDataUrl = (markup: string) => `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(markup)}`;

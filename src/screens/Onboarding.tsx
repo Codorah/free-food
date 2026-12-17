@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, Compass, LocateFixed, MapPin, Plus, Utensils } from 'lucide-react';
 import { AnimatePresence, motion, type PanInfo } from 'motion/react';
 import { PrimaryButton, cx } from '../components/ui';
@@ -40,22 +40,37 @@ const SLIDES: Slide[] = [
 const LAST = SLIDES.length; // index of the « Dernière chose » step
 const TOTAL = SLIDES.length + 1;
 const SWIPE = 60;
+const FLICK = 500; // px/s: a quick flick counts even when shorter than SWIPE
 
 export default function Onboarding({ onDone }: { onDone: (next: Next) => void }) {
   const [[step, dir], setStep] = useState<[number, number]>([0, 1]);
   const go = (to: number) => {
     const clamped = Math.max(0, Math.min(LAST, to));
-    if (clamped !== step) setStep([clamped, clamped > step ? 1 : -1]);
+    if (clamped === step) return;
+    moved.current = true;
+    setStep([clamped, clamped > step ? 1 : -1]);
   };
 
   const loc = useLocation();
   const [, setMyName] = useMyName();
   const [pseudo, setPseudo] = useState('');
-  const [geo, setGeo] = useState<'idle' | 'ok' | 'denied'>(loc.isReal ? 'ok' : 'idle');
+  const [denied, setDenied] = useState(false);
+  // Derived, so a position found elsewhere (silent refresh) also shows as activated.
+  const geo: 'idle' | 'ok' | 'denied' = loc.isReal ? 'ok' : denied ? 'denied' : 'idle';
+  const locating = loc.status === 'locating';
 
   const askLocation = async () => {
+    if (locating) return;
     const c = await loc.locate();
-    setGeo(c ? 'ok' : 'denied');
+    setDenied(!c);
+  };
+
+  // Move focus to the new step's title after a step change (not on first render),
+  // so keyboard and screen-reader users are not left on a button that disappeared.
+  const moved = useRef(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const onStepShown = () => {
+    if (moved.current) headingRef.current?.focus();
   };
 
   const finish = (next: Next) => {
@@ -64,8 +79,8 @@ export default function Onboarding({ onDone }: { onDone: (next: Next) => void })
   };
 
   const onDragEnd = (_: unknown, info: PanInfo) => {
-    if (info.offset.x < -SWIPE) go(step + 1);
-    else if (info.offset.x > SWIPE) go(step - 1);
+    if (info.offset.x < -SWIPE || info.velocity.x < -FLICK) go(step + 1);
+    else if (info.offset.x > SWIPE || info.velocity.x > FLICK) go(step - 1);
   };
 
   const slide = SLIDES[step];
@@ -126,7 +141,7 @@ export default function Onboarding({ onDone }: { onDone: (next: Next) => void })
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.25}
             onDragEnd={onDragEnd}
-            aria-live="polite"
+            onAnimationComplete={(def) => def === 'center' && onStepShown()}
             className={cx('flex-1 flex flex-col gap-gutter-lg', step < LAST && 'touch-pan-y select-none')}
           >
             {slide ? (
@@ -141,14 +156,24 @@ export default function Onboarding({ onDone }: { onDone: (next: Next) => void })
                   )}
                 </div>
                 <div className="flex flex-col gap-gutter-md">
-                  <h1 className="font-display text-display-lg-mobile text-on-surface text-balance">{slide.title}</h1>
+                  <h1 ref={headingRef} tabIndex={-1} className="font-display text-display-lg-mobile text-on-surface text-balance focus:outline-none">
+                    <span className="sr-only">
+                      Étape {step + 1} sur {TOTAL}&nbsp;:{' '}
+                    </span>
+                    {slide.title}
+                  </h1>
                   <p className="font-body text-body-lg text-on-surface-variant text-pretty">{slide.text}</p>
                 </div>
               </>
             ) : (
               <div className="flex flex-col gap-gutter-lg">
                 <div className="flex flex-col gap-gutter-sm">
-                  <h1 className="font-display text-display-lg-mobile text-on-surface">Dernière chose</h1>
+                  <h1 ref={headingRef} tabIndex={-1} className="font-display text-display-lg-mobile text-on-surface focus:outline-none">
+                    <span className="sr-only">
+                      Étape {TOTAL} sur {TOTAL}&nbsp;:{' '}
+                    </span>
+                    Dernière chose
+                  </h1>
                   <p className="font-body text-body-lg text-on-surface-variant">Les deux sont facultatifs, tu pourras les changer plus tard.</p>
                 </div>
 
@@ -161,8 +186,9 @@ export default function Onboarding({ onDone }: { onDone: (next: Next) => void })
                   ) : (
                     <PrimaryButton
                       variant="outline"
-                      icon={loc.status === 'locating' ? undefined : LocateFixed}
-                      loading={loc.status === 'locating'}
+                      icon={LocateFixed}
+                      loading={locating}
+                      disabled={locating}
                       onClick={askLocation}
                     >
                       Activer ma position
@@ -193,7 +219,7 @@ export default function Onboarding({ onDone }: { onDone: (next: Next) => void })
         </AnimatePresence>
 
         <footer className="flex flex-col gap-gutter-md">
-          <div className="flex items-center justify-center gap-gutter-xs" role="group" aria-label="Progression">
+          <div className="flex items-center justify-center" role="group" aria-label="Progression">
             {Array.from({ length: TOTAL }, (_, i) => (
               <button
                 key={i}
@@ -201,7 +227,7 @@ export default function Onboarding({ onDone }: { onDone: (next: Next) => void })
                 onClick={() => go(i)}
                 aria-label={`Étape ${i + 1} sur ${TOTAL}`}
                 aria-current={i === step ? 'step' : undefined}
-                className="w-6 h-6 flex items-center justify-center"
+                className="w-11 h-11 flex items-center justify-center"
               >
                 <span className={cx('h-2 rounded-full transition-all duration-120 ease-state', i === step ? 'w-6 bg-primary' : 'w-2 bg-outline-variant')} />
               </button>

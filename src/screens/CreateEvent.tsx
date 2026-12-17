@@ -51,6 +51,8 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
   const create = useCreateEvent();
   const fileRef = useRef<HTMLInputElement>(null);
   const rootRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const moved = useRef(false);
 
   const [[step, dir], setStep] = useState<[number, number]>([0, 1]);
   const [photo, setPhoto] = useState<File | null>(null);
@@ -83,7 +85,11 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
     return e;
   };
 
-  const goTo = (to: number) => setStep([to, to > step ? 1 : -1]);
+  const goTo = (to: number) => {
+    if (to === step) return;
+    moved.current = true;
+    setStep([to, to > step ? 1 : -1]);
+  };
 
   const pickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -176,10 +182,17 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
             animate="center"
             exit="exit"
             transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+            // Focus the new step's title so keyboard / screen-reader users follow along.
+            onAnimationComplete={(def) => def === 'center' && moved.current && headingRef.current?.focus()}
             className="flex-1 px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-lg"
           >
             <div className="flex flex-col gap-gutter-xs">
-              <h2 className="font-headline text-headline-md text-on-surface">{STEPS[step].title}</h2>
+              <h2 ref={headingRef} tabIndex={-1} className="font-headline text-headline-md text-on-surface focus:outline-none">
+                <span className="sr-only">
+                  Étape {step + 1} sur {STEPS.length}&nbsp;:{' '}
+                </span>
+                {STEPS[step].title}
+              </h2>
               <p className="font-body text-body-md text-on-surface-variant">{STEPS[step].text}</p>
             </div>
 

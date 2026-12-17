@@ -6,7 +6,19 @@ export function goingLabel(n: number) {
   return n === 0 ? 'Sois le premier à y aller' : `${n} y ${n > 1 ? 'vont' : 'va'}`;
 }
 
-export default function EventCard({ event, from, onOpen }: { event: EventSummary; from: Coords; onOpen: (id: number) => void }) {
+export default function EventCard({
+  event,
+  from,
+  onOpen,
+  headingLevel = 2,
+}: {
+  event: EventSummary;
+  from: Coords;
+  onOpen: (id: number) => void;
+  /** Level of the card title, so it nests under the section headings around it. */
+  headingLevel?: 2 | 3 | 4;
+}) {
+  const Title = `h${headingLevel}` as const;
   const cat = categoryOf(event.type);
   const km = formatKm(eventDistance(event, from));
   const going = Number(event.participant_count) || 0;
@@ -31,7 +43,7 @@ export default function EventCard({ event, from, onOpen }: { event: EventSummary
       </div>
 
       <div className="flex flex-col gap-gutter-xs px-gutter-xs">
-        <h2 className="font-title text-title-lg text-on-surface line-clamp-2">{event.name}</h2>
+        <Title className="font-title text-title-lg text-on-surface line-clamp-2">{event.name}</Title>
         <p className="flex items-center gap-gutter-xs text-on-surface-variant font-body text-body-sm">
           <Clock size={15} className="text-primary shrink-0" aria-hidden />
           {formatWhen(event)}

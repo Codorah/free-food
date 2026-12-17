@@ -234,7 +234,7 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
                   <div key={day.key} className="flex flex-col gap-gutter-md">
                     <h3 className="font-label text-label-md text-on-surface-variant">{day.label}</h3>
                     {day.items.map((e) => (
-                      <EventCard key={e.id} event={e} from={loc.coords} onOpen={onOpenEvent} />
+                      <EventCard key={e.id} event={e} from={loc.coords} onOpen={onOpenEvent} headingLevel={4} />
                     ))}
                   </div>
                 ))}

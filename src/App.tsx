@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Toaster } from 'react-hot-toast';
 import BottomNav, { type Tab } from './components/BottomNav';
 import { DEFAULT_FILTERS, type Filters } from './lib/events';
@@ -72,93 +72,96 @@ export default function App() {
   const screenKey = overlay?.kind === 'detail' ? `event-${overlay.id}` : tab === 'agenda' ? `agenda-${agendaTab}` : tab;
 
   return (
-    <div className="h-[100dvh] w-full bg-surface-container flex justify-center">
-      <div className="relative w-full max-w-[440px] h-full bg-surface flex flex-col overflow-hidden sm:shadow-float">
-        <main ref={mainRef} className={tab === 'map' && overlay?.kind !== 'detail' ? 'flex-1 relative overflow-hidden' : 'flex-1 relative overflow-y-auto overscroll-contain'}>
-          {/* Each screen starts at the top: the scroll container is shared between screens. */}
-          <AnimatePresence mode="wait" initial={false} onExitComplete={() => mainRef.current?.scrollTo(0, 0)}>
-            <motion.div
-              key={screenKey}
-              initial={{ opacity: 0, y: overlay?.kind === 'detail' ? 0 : 8, x: overlay?.kind === 'detail' ? 24 : 0 }}
-              animate={{ opacity: 1, y: 0, x: 0 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
-              className={tab === 'map' && overlay?.kind !== 'detail' ? 'h-full' : 'min-h-full'}
-            >
-              {overlay?.kind === 'detail' ? (
-                <EventDetail eventId={overlay.id} onBack={close} />
-              ) : tab === 'home' ? (
-                <HomeFeed {...feedProps} onShare={() => goTab('create')} />
-              ) : tab === 'map' ? (
-                <MapScreen {...feedProps} />
-              ) : tab === 'create' ? (
-                <CreateEvent
-                  onCreated={(id) => {
-                    setTab('home');
-                    openEvent(id);
-                  }}
-                />
-              ) : tab === 'agenda' ? (
-                <Agenda initialTab={agendaTab} onOpenEvent={openEvent} onFind={() => goTab('home')} onShare={() => goTab('create')} />
-              ) : (
-                <Profile
-                  onOpenGoing={() => {
-                    setAgendaTab('going');
-                    setTab('agenda');
-                  }}
-                  onOpenHosting={() => {
-                    setAgendaTab('hosting');
-                    setTab('agenda');
-                  }}
-                  onOpenChat={() => open({ kind: 'chat' })}
-                />
-              )}
-            </motion.div>
+    // Respect the OS "reduce motion" setting for every JS animation (slides, sheets).
+    <MotionConfig reducedMotion="user">
+      <div className="h-[100dvh] w-full bg-surface-container flex justify-center">
+        <div className="relative w-full max-w-[440px] h-full bg-surface flex flex-col overflow-hidden sm:shadow-float">
+          <main ref={mainRef} className={tab === 'map' && overlay?.kind !== 'detail' ? 'flex-1 relative overflow-hidden' : 'flex-1 relative overflow-y-auto overscroll-contain'}>
+            {/* Each screen starts at the top: the scroll container is shared between screens. */}
+            <AnimatePresence mode="wait" initial={false} onExitComplete={() => mainRef.current?.scrollTo(0, 0)}>
+              <motion.div
+                key={screenKey}
+                initial={{ opacity: 0, y: overlay?.kind === 'detail' ? 0 : 8, x: overlay?.kind === 'detail' ? 24 : 0 }}
+                animate={{ opacity: 1, y: 0, x: 0 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.2, 0, 0, 1] }}
+                className={tab === 'map' && overlay?.kind !== 'detail' ? 'h-full' : 'min-h-full'}
+              >
+                {overlay?.kind === 'detail' ? (
+                  <EventDetail eventId={overlay.id} onBack={close} />
+                ) : tab === 'home' ? (
+                  <HomeFeed {...feedProps} onShare={() => goTab('create')} />
+                ) : tab === 'map' ? (
+                  <MapScreen {...feedProps} />
+                ) : tab === 'create' ? (
+                  <CreateEvent
+                    onCreated={(id) => {
+                      setTab('home');
+                      openEvent(id);
+                    }}
+                  />
+                ) : tab === 'agenda' ? (
+                  <Agenda initialTab={agendaTab} onOpenEvent={openEvent} onFind={() => goTab('home')} onShare={() => goTab('create')} />
+                ) : (
+                  <Profile
+                    onOpenGoing={() => {
+                      setAgendaTab('going');
+                      setTab('agenda');
+                    }}
+                    onOpenHosting={() => {
+                      setAgendaTab('hosting');
+                      setTab('agenda');
+                    }}
+                    onOpenChat={() => open({ kind: 'chat' })}
+                  />
+                )}
+              </motion.div>
+            </AnimatePresence>
+          </main>
+
+          <BottomNav active={tab} onChange={goTab} />
+
+          <AnimatePresence>
+            {overlay?.kind === 'filters' && (
+              <FiltersSheet
+                key="filters"
+                initial={filters}
+                onClose={close}
+                onApply={(f) => {
+                  setFilters(f);
+                  close();
+                }}
+              />
+            )}
           </AnimatePresence>
-        </main>
+          {overlay?.kind === 'chat' && <CommunityChat onBack={close} />}
 
-        <BottomNav active={tab} onChange={goTab} />
+          <AnimatePresence>
+            {!onboarded && (
+              <Onboarding key="onboarding" onDone={finishOnboarding} />
+            )}
+          </AnimatePresence>
 
-        <AnimatePresence>
-          {overlay?.kind === 'filters' && (
-            <FiltersSheet
-              key="filters"
-              initial={filters}
-              onClose={close}
-              onApply={(f) => {
-                setFilters(f);
-                close();
-              }}
-            />
-          )}
-        </AnimatePresence>
-        {overlay?.kind === 'chat' && <CommunityChat onBack={close} />}
-
-        <AnimatePresence>
-          {!onboarded && (
-            <Onboarding key="onboarding" onDone={finishOnboarding} />
-          )}
-        </AnimatePresence>
-
-        <Toaster
-          position="top-center"
-          containerStyle={{ top: 16 }}
-          toastOptions={{
-            duration: 3000,
-            style: {
-              borderRadius: 9999,
-              background: '#312e2a',
-              color: '#fdf5ee',
-              fontFamily: 'Instrument Sans, system-ui, sans-serif',
-              fontWeight: 600,
-              fontSize: 14,
-              padding: '10px 16px',
-            },
-            success: { iconTheme: { primary: '#15803d', secondary: '#fff' } },
-            error: { iconTheme: { primary: '#ff716c', secondary: '#312e2a' } },
-          }}
-        />
+          <Toaster
+            position="top-center"
+            containerStyle={{ top: 16 }}
+            toastOptions={{
+              duration: 3000,
+              style: {
+                borderRadius: 9999,
+                background: '#312e2a',
+                color: '#fdf5ee',
+                fontFamily: 'Instrument Sans, system-ui, sans-serif',
+                fontWeight: 600,
+                fontSize: 14,
+                padding: '10px 16px',
+              },
+              success: { iconTheme: { primary: '#15803d', secondary: '#fff' } },
+              error: { iconTheme: { primary: '#ff716c', secondary: '#312e2a' } },
+            }}
+          />
+        </div>
       </div>
-    </div>
+    </MotionConfig>
   );
 }
