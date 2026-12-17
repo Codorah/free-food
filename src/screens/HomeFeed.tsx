@@ -1,10 +1,26 @@
 import { useMemo } from 'react';
-import { Bell, ChevronDown, Loader2, MapPin, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
+import { Bell, ChevronDown, Clock, Loader2, MapPin, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import EventCard from '../components/EventCard';
-import { Chip, EmptyState, IconButton, PrimaryButton, SkeletonCard } from '../components/ui';
+import { Chip, EmptyState, IconButton, PrimaryButton, SkeletonCard, Tag, cx } from '../components/ui';
 import { useEvents } from '../lib/api';
-import { CATEGORIES, DEFAULT_FILTERS, activeFilterCount, applyFilters, areaName, type CategoryId, type Filters } from '../lib/events';
+import {
+  CATEGORIES,
+  DEFAULT_FILTERS,
+  activeFilterCount,
+  applyFilters,
+  areaName,
+  eventDistance,
+  eventImage,
+  formatKm,
+  formatTime,
+  nowBadge,
+  splitFeed,
+  type CategoryId,
+  type Coords,
+  type EventSummary,
+  type Filters,
+} from '../lib/events';
 import { useLocation } from '../lib/location';
 
 export interface FeedProps {
@@ -32,11 +48,52 @@ export function CategoryChips({ filters, setFilters, compact }: Pick<FeedProps, 
   );
 }
 
+/** Compact card for the horizontal « En ce moment » strip. */
+function NowCard({ event, from, onOpen }: { event: EventSummary; from: Coords; onOpen: (id: number) => void }) {
+  const badge = nowBadge(event);
+  const km = formatKm(eventDistance(event, from));
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(event.id)}
+      className="snap-start shrink-0 w-[260px] text-left bg-surface-container-lowest rounded-xl p-gutter-sm shadow-card border border-surface-container flex flex-col gap-gutter-sm active:scale-[0.99] transition duration-120 ease-state hover:shadow-float"
+    >
+      <div className="relative w-full h-[120px] rounded-md overflow-hidden bg-surface-container">
+        <img src={eventImage(event)} alt="" loading="lazy" className="w-full h-full object-cover" />
+        <span
+          className={cx(
+            'absolute top-gutter-sm left-gutter-sm inline-flex items-center gap-gutter-xs px-gutter-sm py-[2px] rounded-full font-label text-label-md shadow-sm',
+            badge.live ? 'bg-success text-on-success' : 'bg-secondary-container text-on-secondary-container',
+          )}
+        >
+          {badge.live && <span className="w-1.5 h-1.5 rounded-full bg-on-success animate-pulse" aria-hidden />}
+          {badge.label}
+        </span>
+        {km && (
+          <Tag tone="white" className="absolute top-gutter-sm right-gutter-sm tabular-nums">
+            {km}
+          </Tag>
+        )}
+      </div>
+      <div className="flex flex-col gap-gutter-xs px-gutter-xs pb-gutter-xs">
+        <h3 className="font-title text-title-md text-on-surface line-clamp-2">{event.name}</h3>
+        <p className="flex items-center gap-gutter-xs text-on-surface-variant font-body text-body-sm min-w-0">
+          <Clock size={14} className="text-primary shrink-0" aria-hidden />
+          <span className="truncate">
+            {formatTime(event)} · {event.location}
+          </span>
+        </p>
+      </div>
+    </button>
+  );
+}
+
 export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEvent, onShare }: FeedProps & { onShare: () => void }) {
   const { data: events, isLoading, isError, refetch } = useEvents();
   const loc = useLocation();
   const visible = useMemo(() => applyFilters(events ?? [], filters, loc.coords), [events, filters, loc.coords]);
   const nActive = activeFilterCount(filters);
+  const { today, later } = useMemo(() => splitFeed(visible), [visible]);
 
   const askLocation = async () => {
     const c = await loc.locate();
@@ -131,11 +188,38 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
             />
           )
         ) : (
-          <div className="grid grid-cols-1 gap-gutter-lg">
-            {visible.map((e) => (
-              <EventCard key={e.id} event={e} from={loc.coords} onOpen={onOpenEvent} />
-            ))}
-          </div>
+          <>
+            {today.length > 0 && (
+              <section aria-labelledby="now-title" className="flex flex-col gap-gutter-md">
+                <div className="flex items-baseline justify-between">
+                  <h2 id="now-title" className="font-title text-title-lg text-on-surface">
+                    En ce moment
+                  </h2>
+                  <span className="font-label text-label-md text-on-surface-variant tabular-nums">{today.length} aujourd'hui</span>
+                </div>
+                <div className="flex gap-gutter-md overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-page-margin px-page-margin pb-gutter-xs scroll-px-page-margin">
+                  {today.map((e) => (
+                    <NowCard key={e.id} event={e} from={loc.coords} onOpen={onOpenEvent} />
+                  ))}
+                </div>
+              </section>
+            )}
+            {later.length > 0 && (
+              <section aria-labelledby="soon-title" className="flex flex-col gap-gutter-md">
+                <h2 id="soon-title" className="font-title text-title-lg text-on-surface">
+                  Bientôt
+                </h2>
+                {later.map((day) => (
+                  <div key={day.key} className="flex flex-col gap-gutter-md">
+                    <h3 className="font-label text-label-md text-on-surface-variant">{day.label}</h3>
+                    {day.items.map((e) => (
+                      <EventCard key={e.id} event={e} from={loc.coords} onOpen={onOpenEvent} />
+                    ))}
+                  </div>
+                ))}
+              </section>
+            )}
+          </>
         )}
       </main>
     </div>
