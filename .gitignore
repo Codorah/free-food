@@ -11,3 +11,4 @@ coverage/
 *.db
 
 .vercel
+.env*.local

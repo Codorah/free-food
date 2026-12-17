@@ -1,12 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import express from 'express';
 import multer from 'multer';
 import './async-errors.js';
 import { createAuth } from './auth.js';
 import { type AdminConfig, createAdminRouter, createOrganizerRouter } from './dashboards.js';
 import type { Db } from './db.js';
+import { defaultPhotos, type PhotoStore } from './photos.js';
 import { ensureSchema } from './schema.js';
 
 /**
@@ -20,6 +19,8 @@ export async function registerApi(
   uploadDir: string,
   // Admin login comes from the server's environment (ADMIN_EMAIL, ADMIN_PASSWORD_HASH), never from the code.
   admin: AdminConfig = { adminEmail: process.env.ADMIN_EMAIL, adminPasswordHash: process.env.ADMIN_PASSWORD_HASH },
+  // Vercel Blob when BLOB_READ_WRITE_TOKEN is set, otherwise the upload folder.
+  photos: PhotoStore = defaultPhotos(uploadDir),
 ): Promise<void> {
   await ensureSchema(db);
 
@@ -79,8 +80,13 @@ export async function registerApi(
       const ext = imageExtension(req.file.buffer);
       if (!ext) return res.status(400).json({ error: 'Seules les photos JPEG, PNG ou WebP sont acceptées.' });
       const name = `${Date.now()}-${randomBytes(6).toString('hex')}.${ext}`;
-      fs.writeFileSync(path.join(uploadDir, name), req.file.buffer);
-      res.json({ url: `/uploads/${name}` });
+      photos
+        .save(name, req.file.buffer, ext === 'jpg' ? 'image/jpeg' : `image/${ext}`)
+        .then((url) => res.json({ url }))
+        .catch((e) => {
+          console.error('Upload Error:', e);
+          res.status(502).json({ error: "La photo n'a pas pu être enregistrée, réessaie." });
+        });
     });
   });
 
@@ -119,7 +125,7 @@ export async function registerApi(
   });
 
   app.post('/api/events', auth.requireUser, writeLimit, async (req, res) => {
-    const check = validateEvent(req.body);
+    const check = validateEvent(req.body, photos.isOurs);
     if ('error' in check) return res.status(400).json({ error: check.error });
     const { name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url } = check.value;
     try {
@@ -225,7 +231,7 @@ interface EventInput {
   poster_url: string | null;
 }
 
-export function validateEvent(body: unknown): { value: EventInput } | { error: string } {
+export function validateEvent(body: unknown, isOurPhoto: (url: string) => boolean = (url) => /^\/uploads\/[\w-]+\.[a-z]+$/.test(url)): { value: EventInput } | { error: string } {
   const b = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
   const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
@@ -242,7 +248,7 @@ export function validateEvent(body: unknown): { value: EventInput } | { error: s
   const description = str(b.description);
   if (description.length > 1000) return { error: 'La description doit faire 1000 caractères maximum.' };
   const poster = str(b.poster_url);
-  if (poster && !/^\/uploads\/[\w.-]+$/.test(poster)) return { error: 'Photo invalide.' };
+  if (poster && !isOurPhoto(poster)) return { error: 'Photo invalide.' };
   return {
     value: {
       name,
