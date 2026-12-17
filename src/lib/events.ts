@@ -1,4 +1,4 @@
-import { addDays, differenceInCalendarDays, format, isSameDay, startOfDay } from 'date-fns';
+import { addDays, differenceInCalendarDays, differenceInMinutes, format, isSameDay, startOfDay } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { GraduationCap, HandHeart, Heart, Laptop, PartyPopper, type LucideIcon } from 'lucide-react';
 
@@ -112,6 +112,50 @@ export const isPastDay = (e: Pick<EventSummary, 'date' | 'time'>, now = new Date
 
 export const sortByDate = <T extends Pick<EventSummary, 'date' | 'time'>>(list: T[]) =>
   [...list].sort((a, b) => eventDate(a).getTime() - eventDate(b).getTime());
+
+/** Seuil après le début pendant lequel un événement reste « En cours ». */
+const LIVE_MINUTES = 180;
+
+/** Badge horaire pour un événement du jour : "En cours", "Dans 45 min", "Dans 2 h"… */
+export function nowBadge(
+  e: Pick<EventSummary, 'date' | 'time'>,
+  now = new Date(),
+): { label: string; live: boolean } {
+  const m = differenceInMinutes(eventDate(e), now);
+  if (m <= 0 && m > -LIVE_MINUTES) return { label: 'En cours', live: true };
+  if (m <= -LIVE_MINUTES) return { label: "Plus tôt aujourd'hui", live: false };
+  if (m < 60) return { label: `Dans ${m} min`, live: false };
+  return { label: `Dans ${Math.floor(m / 60)} h`, live: false };
+}
+
+export interface FeedDay<T> {
+  key: string;
+  label: string;
+  items: T[];
+}
+
+/** Sépare une liste déjà filtrée et triée en « aujourd'hui » et jours suivants. */
+export function splitFeed<T extends Pick<EventSummary, 'date' | 'time'>>(
+  events: T[],
+  now = new Date(),
+): { today: T[]; later: FeedDay<T>[] } {
+  const today: T[] = [];
+  const later: FeedDay<T>[] = [];
+  for (const e of events) {
+    const diff = differenceInCalendarDays(eventDate(e), now);
+    if (diff === 0) {
+      today.push(e);
+      continue;
+    }
+    let day = later.find((d) => d.key === e.date);
+    if (!day) {
+      day = { key: e.date, label: diff === 1 ? 'Demain' : formatDayHeading(eventDate(e)), items: [] };
+      later.push(day);
+    }
+    day.items.push(e);
+  }
+  return { today, later };
+}
 
 /* ---------- Distance ---------- */
 
