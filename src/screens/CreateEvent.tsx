@@ -1,25 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
-import { format } from 'date-fns';
-import { ImagePlus, LocateFixed, Send, X } from 'lucide-react';
+import { addDays, format } from 'date-fns';
+import { ArrowLeft, ArrowRight, CalendarDays, ImagePlus, LocateFixed, MapPin, Send, X } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
-import { TILE_ATTRIBUTION, TILE_URL, pickPin } from '../components/mapPins';
+import { LocationPickerMap } from '../components/AppMap';
 import { Chip, PrimaryButton, cx } from '../components/ui';
 import { useCreateEvent } from '../lib/api';
-import { CATEGORIES, CERTAINTY, type CategoryId, type Certainty, type Coords } from '../lib/events';
+import { CATEGORIES, CERTAINTY, formatWhen, type CategoryId, type Certainty, type Coords } from '../lib/events';
 import { useLocation } from '../lib/location';
 
 const inputCls =
   'w-full min-h-[48px] px-gutter-lg py-gutter-md rounded-md bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
-
-function PinPicker({ value, onChange }: { value: Coords; onChange: (c: Coords) => void }) {
-  const map = useMap();
-  useMapEvents({ click: (e) => onChange({ lat: e.latlng.lat, lng: e.latlng.lng }) });
-  useEffect(() => {
-    map.panTo([value.lat, value.lng]);
-  }, [map, value]);
-  return <Marker position={[value.lat, value.lng]} icon={pickPin} draggable eventHandlers={{ dragend: (e) => onChange(e.target.getLatLng()) }} />;
-}
 
 function Field({ label, error, children, hint }: { label: string; error?: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -43,25 +34,56 @@ const nextHour = () => {
   d.setHours(d.getHours() + 1, 0, 0, 0);
   return format(d, 'HH:mm');
 };
+const ymd = (d: Date) => format(d, 'yyyy-MM-dd');
+
+const STEPS = [
+  { title: "C'est quoi\u00A0?", text: 'Le type de repas et un titre clair.' },
+  { title: "C'est quand\u00A0?", text: 'Le jour et l’heure où on peut venir manger.' },
+  { title: "C'est où\u00A0?", text: "Place l'épingle et ajoute un repère que tout le monde connaît." },
+  { title: 'Et à manger\u00A0?', text: 'Dis ce qu’il y a et si tu en es sûr.' },
+];
+const LAST = STEPS.length - 1;
+
+type Errors = Partial<Record<'name' | 'date' | 'time' | 'address', string>>;
 
 export default function CreateEvent({ onCreated }: { onCreated: (id: number) => void }) {
   const loc = useLocation();
   const create = useCreateEvent();
   const fileRef = useRef<HTMLInputElement>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
 
+  const [[step, dir], setStep] = useState<[number, number]>([0, 1]);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const [type, setType] = useState<CategoryId>('mariage');
   const [name, setName] = useState('');
-  const [date, setDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+  const [date, setDate] = useState(() => ymd(new Date()));
   const [time, setTime] = useState(nextHour);
   const [coords, setCoords] = useState<Coords>(loc.coords);
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
   const [certainty, setCertainty] = useState<Certainty>('confirmed');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [errors, setErrors] = useState<Errors>({});
 
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+  useEffect(() => {
+    rootRef.current?.closest('main')?.scrollTo(0, 0);
+  }, [step]);
+
+  /** Errors for one step only, so « Suivant » never complains about later fields. */
+  const validate = (s: number): Errors => {
+    const e: Errors = {};
+    if (s === 0 && name.trim().length < 3) e.name = 'Donne un titre à ton événement (3 caractères minimum).';
+    if (s === 1) {
+      if (!date) e.date = 'Choisis une date.';
+      else if (date < ymd(new Date())) e.date = 'La date est déjà passée.';
+      if (!time) e.time = 'Choisis une heure.';
+    }
+    if (s === 2 && !address.trim()) e.address = 'Indique le lieu ou un repère connu.';
+    return e;
+  };
+
+  const goTo = (to: number) => setStep([to, to > step ? 1 : -1]);
 
   const pickPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const f = e.target.files?.[0];
@@ -79,17 +101,16 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
     else toast.error("Impossible d'accéder à ta position.");
   };
 
-  const submit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const next: Record<string, string> = {};
-    if (name.trim().length < 3) next.name = 'Donne un titre à ton événement.';
-    if (!address.trim()) next.address = 'Indique le lieu ou un repère connu.';
-    if (!date) next.date = 'Choisis une date.';
-    else if (date < format(new Date(), 'yyyy-MM-dd')) next.date = 'La date est déjà passée.';
-    if (!time) next.time = 'Choisis une heure.';
-    setErrors(next);
-    if (Object.keys(next).length) return toast.error('Il manque quelques infos.');
-
+  const publish = () => {
+    // Re-check every step: a step could have been skipped with the back button.
+    for (let s = 0; s < LAST; s++) {
+      const e = validate(s);
+      if (Object.keys(e).length) {
+        setErrors(e);
+        goTo(s);
+        return toast.error('Il manque quelques infos.');
+      }
+    }
     create.mutate(
       {
         name: name.trim(),
@@ -105,141 +126,263 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
       },
       {
         onSuccess: ({ id }) => {
-          toast.success('Événement publié ! Merci pour la communauté 🙌');
+          toast.success('Événement publié\u00A0! Merci pour la communauté 🙌');
           onCreated(Number(id));
         },
-        onError: () => toast.error("La publication a échoué. Vérifie ta connexion et réessaie."),
+        onError: () => toast.error('La publication a échoué. Vérifie ta connexion et réessaie.'),
       },
     );
   };
 
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (step === LAST) return publish();
+    const errs = validate(step);
+    setErrors(errs);
+    if (Object.keys(errs).length === 0) goTo(step + 1);
+  };
+
+  const today = ymd(new Date());
+  const tomorrow = ymd(addDays(new Date(), 1));
+  const cat = CATEGORIES.find((c) => c.id === type)!;
+
   return (
-    <div className="min-h-full flex flex-col">
-      <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur px-page-margin py-gutter-lg border-b border-surface-container flex items-center justify-between gap-gutter-sm">
-        <h1 className="font-headline text-headline-lg-mobile text-on-surface">Partager un repas</h1>
-        <span className="px-gutter-md py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-md whitespace-nowrap">Hôte du quartier</span>
+    <div ref={rootRef} className="min-h-full flex flex-col">
+      <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur px-page-margin pt-gutter-lg pb-gutter-md border-b border-surface-container flex flex-col gap-gutter-md">
+        <div className="flex items-center justify-between gap-gutter-sm">
+          <h1 className="font-headline text-headline-lg-mobile text-on-surface">Partager un repas</h1>
+          <span className="px-gutter-md py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-md whitespace-nowrap tabular-nums">
+            Étape {step + 1} sur {STEPS.length}
+          </span>
+        </div>
+        <div className="grid grid-cols-4 gap-gutter-xs" aria-hidden>
+          {STEPS.map((_, i) => (
+            <span key={i} className={cx('h-1.5 rounded-full transition-colors duration-120 ease-state', i <= step ? 'bg-primary' : 'bg-surface-container-high')} />
+          ))}
+        </div>
       </header>
 
-      <form onSubmit={submit} noValidate className="px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-lg">
-        <Field label="Photo de l'événement">
-          {preview ? (
-            <div className="relative h-44 rounded-xl overflow-hidden">
-              <img src={preview} alt="Aperçu de la photo" className="w-full h-full object-cover" />
-              <button
-                type="button"
-                onClick={() => {
-                  setPhoto(null);
-                  setPreview(null);
-                }}
-                aria-label="Retirer la photo"
-                className="absolute top-gutter-sm right-gutter-sm w-10 h-10 rounded-full bg-surface-container-lowest/90 text-on-surface flex items-center justify-center shadow-sm"
-              >
-                <X size={18} aria-hidden />
-              </button>
+      <form onSubmit={submit} noValidate className="flex-1 flex flex-col">
+        <AnimatePresence mode="wait" initial={false} custom={dir}>
+          <motion.div
+            key={step}
+            custom={dir}
+            variants={{
+              enter: (d: number) => ({ opacity: 0, x: d * 32 }),
+              center: { opacity: 1, x: 0 },
+              exit: (d: number) => ({ opacity: 0, x: d * -32 }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }}
+            className="flex-1 px-page-margin pt-gutter-lg pb-gutter-xl flex flex-col gap-gutter-lg"
+          >
+            <div className="flex flex-col gap-gutter-xs">
+              <h2 className="font-headline text-headline-md text-on-surface">{STEPS[step].title}</h2>
+              <p className="font-body text-body-md text-on-surface-variant">{STEPS[step].text}</p>
             </div>
-          ) : (
-            <button
-              type="button"
-              onClick={() => fileRef.current?.click()}
-              className="w-full h-40 rounded-xl bg-surface-container-lowest border-2 border-dashed border-outline-variant hover:border-primary flex flex-col items-center justify-center gap-gutter-sm p-gutter-lg transition-colors duration-120"
-            >
-              <span className="w-12 h-12 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
-                <ImagePlus size={22} aria-hidden />
-              </span>
-              <span className="font-title text-title-md text-on-surface">Ajoute une photo du repas ou du lieu</span>
-              <span className="font-body text-body-sm text-on-surface-variant">Facultatif · aide les autres à se décider</span>
-            </button>
-          )}
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickPhoto} />
-        </Field>
 
-        <Field label="Type d'événement">
-          <div className="flex flex-wrap gap-gutter-sm" role="radiogroup" aria-label="Type d'événement">
-            {CATEGORIES.map((c) => (
-              <Chip key={c.id} role="radio" aria-checked={type === c.id} active={type === c.id} onClick={() => setType(c.id)}>
-                {c.label}
-              </Chip>
-            ))}
-          </div>
-        </Field>
+            {step === 0 && (
+              <>
+                <div className="grid grid-cols-2 gap-gutter-sm" role="radiogroup" aria-label="Type d'événement">
+                  {CATEGORIES.map((c) => {
+                    const on = type === c.id;
+                    return (
+                      <button
+                        key={c.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        onClick={() => setType(c.id)}
+                        className={cx(
+                          'flex items-center gap-gutter-sm min-h-[56px] px-gutter-md rounded-md border text-left font-label text-label-lg transition duration-120 ease-state active:scale-[0.98]',
+                          on ? 'bg-primary border-primary text-on-primary shadow-sm' : 'bg-surface-container-lowest border-outline-variant text-on-surface hover:bg-surface-container-low',
+                        )}
+                      >
+                        <c.icon size={20} className={on ? '' : 'text-primary'} aria-hidden />
+                        {c.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <Field label="Titre" error={errors.name}>
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    maxLength={80}
+                    placeholder="Ex. Mariage de Koffi & Afi, buffet ouvert"
+                    className={cx(inputCls, errors.name && 'border-error')}
+                  />
+                </Field>
+              </>
+            )}
 
-        <Field label="Titre" error={errors.name}>
-          <input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} placeholder="Ex. Mariage de Koffi & Afi, buffet ouvert" className={cx(inputCls, errors.name && 'border-error')} />
-        </Field>
+            {step === 1 && (
+              <>
+                <div className="flex flex-wrap gap-gutter-sm">
+                  <Chip icon={CalendarDays} active={date === today} onClick={() => setDate(today)}>
+                    Aujourd'hui
+                  </Chip>
+                  <Chip icon={CalendarDays} active={date === tomorrow} onClick={() => setDate(tomorrow)}>
+                    Demain
+                  </Chip>
+                </div>
+                <div className="grid grid-cols-2 gap-gutter-md">
+                  <Field label="Date" error={errors.date}>
+                    <input type="date" value={date} min={today} onChange={(e) => setDate(e.target.value)} className={cx(inputCls, 'px-gutter-md', errors.date && 'border-error')} />
+                  </Field>
+                  <Field label="Heure" error={errors.time}>
+                    <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={cx(inputCls, 'px-gutter-md', errors.time && 'border-error')} />
+                  </Field>
+                </div>
+                {date && time && (
+                  <p className="font-title text-title-md text-primary">{formatWhen({ date, time })}</p>
+                )}
+              </>
+            )}
 
-        <div className="grid grid-cols-2 gap-gutter-md">
-          <Field label="Date" error={errors.date}>
-            <input type="date" value={date} min={format(new Date(), 'yyyy-MM-dd')} onChange={(e) => setDate(e.target.value)} className={cx(inputCls, 'px-gutter-md', errors.date && 'border-error')} />
-          </Field>
-          <Field label="Heure" error={errors.time}>
-            <input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={cx(inputCls, 'px-gutter-md', errors.time && 'border-error')} />
-          </Field>
-        </div>
-
-        <Field
-          label="Lieu sur la carte"
-          error={errors.address}
-          hint={
-            <button type="button" onClick={useMyPosition} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-primary min-h-[32px]">
-              <LocateFixed size={15} aria-hidden />
-              Ma position
-            </button>
-          }
-        >
-          <div className="relative h-44 rounded-xl overflow-hidden border border-outline-variant">
-            <MapContainer center={[coords.lat, coords.lng]} zoom={14} zoomControl={false} style={{ width: '100%', height: '100%' }}>
-              <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} />
-              <PinPicker value={coords} onChange={setCoords} />
-            </MapContainer>
-            <span className="pointer-events-none absolute top-gutter-sm left-1/2 -translate-x-1/2 z-[500] px-gutter-md py-gutter-xs rounded-full bg-surface-container-lowest/95 shadow-sm font-label text-label-sm text-on-surface whitespace-nowrap">
-              Touche la carte pour placer l'épingle
-            </span>
-          </div>
-          <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} maxLength={120} placeholder="Ex. Tokoin Habitat, près du boulevard du 13 Janvier" aria-label="Adresse ou repère" className={cx(inputCls, errors.address && 'border-error')} />
-        </Field>
-
-        <Field label="Il y a vraiment à manger ?">
-          <div className="grid grid-cols-3 gap-gutter-sm" role="radiogroup" aria-label="Certitude de la nourriture">
-            {(Object.keys(CERTAINTY) as Certainty[]).map((k) => {
-              const c = CERTAINTY[k];
-              const on = certainty === k;
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={on}
-                  onClick={() => setCertainty(k)}
-                  className={cx(
-                    'flex flex-col items-start gap-1 p-gutter-md rounded-md border text-left transition duration-120 active:scale-[0.98]',
-                    on ? 'bg-secondary-container border-secondary-container text-on-secondary-container' : 'bg-surface-container-lowest border-outline-variant text-on-surface',
-                  )}
-                >
-                  <span className="flex items-center gap-1.5 font-label text-label-md">
-                    <span className={cx('w-2 h-2 rounded-full', c.dot)} aria-hidden />
-                    {c.label}
+            {step === 2 && (
+              <Field
+                label="Lieu sur la carte"
+                error={errors.address}
+                hint={
+                  <button type="button" onClick={useMyPosition} className="inline-flex items-center gap-gutter-xs font-label text-label-md text-primary min-h-[32px]">
+                    <LocateFixed size={15} aria-hidden />
+                    Ma position
+                  </button>
+                }
+              >
+                <div className="relative h-56 rounded-xl overflow-hidden border border-outline-variant">
+                  <LocationPickerMap value={coords} onChange={setCoords} />
+                  <span className="pointer-events-none absolute top-gutter-sm left-1/2 -translate-x-1/2 z-[500] px-gutter-md py-gutter-xs rounded-full bg-surface-container-lowest/95 shadow-sm font-label text-label-sm text-on-surface whitespace-nowrap">
+                    Touche la carte pour placer l'épingle
                   </span>
-                  <span className="font-body text-body-sm text-on-surface-variant leading-tight">{c.hint}</span>
-                </button>
-              );
-            })}
-          </div>
-        </Field>
+                </div>
+                <input
+                  type="text"
+                  value={address}
+                  onChange={(e) => setAddress(e.target.value)}
+                  maxLength={120}
+                  placeholder="Ex. Tokoin Habitat, près du boulevard du 13 Janvier"
+                  aria-label="Adresse ou repère"
+                  className={cx(inputCls, errors.address && 'border-error')}
+                />
+              </Field>
+            )}
 
-        <Field label="Qu'est-ce qu'il y a à manger ?">
-          <textarea
-            rows={3}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            maxLength={600}
-            placeholder="Les plats, s'il faut une invitation, à qui demander, par quelle entrée passer…"
-            className={cx(inputCls, 'resize-none')}
-          />
-        </Field>
+            {step === 3 && (
+              <>
+                <Field label="Il y a vraiment à manger ?">
+                  <div className="grid grid-cols-3 gap-gutter-sm" role="radiogroup" aria-label="Certitude de la nourriture">
+                    {(Object.keys(CERTAINTY) as Certainty[]).map((k) => {
+                      const c = CERTAINTY[k];
+                      const on = certainty === k;
+                      return (
+                        <button
+                          key={k}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => setCertainty(k)}
+                          className={cx(
+                            'flex flex-col items-start gap-1 p-gutter-md rounded-md border text-left transition duration-120 active:scale-[0.98]',
+                            on ? 'bg-secondary-container border-secondary-container text-on-secondary-container' : 'bg-surface-container-lowest border-outline-variant text-on-surface',
+                          )}
+                        >
+                          <span className="flex items-center gap-1.5 font-label text-label-md">
+                            <span className={cx('w-2 h-2 rounded-full', c.dot)} aria-hidden />
+                            {c.label}
+                          </span>
+                          <span className="font-body text-body-sm text-on-surface-variant leading-tight">{c.hint}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Field>
 
-        <PrimaryButton type="submit" icon={Send} loading={create.isPending} disabled={create.isPending}>
-          Publier l'événement
-        </PrimaryButton>
+                <Field label="Qu'est-ce qu'il y a à manger ?">
+                  <textarea
+                    rows={3}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    maxLength={600}
+                    placeholder="Les plats, s'il faut une invitation, à qui demander, par quelle entrée passer…"
+                    className={cx(inputCls, 'resize-none')}
+                  />
+                </Field>
+
+                <Field label="Photo (facultatif)">
+                  {preview ? (
+                    <div className="relative h-40 rounded-xl overflow-hidden">
+                      <img src={preview} alt="Aperçu de la photo" className="w-full h-full object-cover" />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPhoto(null);
+                          setPreview(null);
+                        }}
+                        aria-label="Retirer la photo"
+                        className="absolute top-gutter-sm right-gutter-sm w-10 h-10 rounded-full bg-surface-container-lowest/90 text-on-surface flex items-center justify-center shadow-sm"
+                      >
+                        <X size={18} aria-hidden />
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => fileRef.current?.click()}
+                      className="w-full min-h-[72px] rounded-xl bg-surface-container-lowest border-2 border-dashed border-outline-variant hover:border-primary flex items-center gap-gutter-md p-gutter-md text-left transition-colors duration-120"
+                    >
+                      <span className="w-11 h-11 shrink-0 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
+                        <ImagePlus size={20} aria-hidden />
+                      </span>
+                      <span className="flex flex-col">
+                        <span className="font-title text-title-md text-on-surface">Ajoute une photo du repas ou du lieu</span>
+                        <span className="font-body text-body-sm text-on-surface-variant">Aide les autres à se décider</span>
+                      </span>
+                    </button>
+                  )}
+                  <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={pickPhoto} />
+                </Field>
+
+                <section aria-label="Récapitulatif" className="flex flex-col gap-gutter-sm p-gutter-md rounded-xl bg-surface-container-low border border-surface-container">
+                  <span className="inline-flex items-center gap-gutter-xs self-start font-label text-label-md text-primary">
+                    <cat.icon size={15} aria-hidden />
+                    {cat.label}
+                  </span>
+                  <p className="font-title text-title-lg text-on-surface">{name.trim() || 'Sans titre'}</p>
+                  <p className="flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant">
+                    <CalendarDays size={15} className="text-primary shrink-0" aria-hidden />
+                    {formatWhen({ date, time })}
+                  </p>
+                  <p className="flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant">
+                    <MapPin size={15} className="text-primary shrink-0" aria-hidden />
+                    <span className="truncate">{address.trim() || '—'}</span>
+                  </p>
+                </section>
+              </>
+            )}
+          </motion.div>
+        </AnimatePresence>
+
+        <footer className="sticky bottom-0 z-20 bg-surface/95 backdrop-blur border-t border-surface-container px-page-margin py-gutter-md flex gap-gutter-sm">
+          {step > 0 && (
+            <PrimaryButton type="button" variant="outline" icon={ArrowLeft} onClick={() => goTo(step - 1)} className="w-auto! shrink-0 px-gutter-lg">
+              Retour
+            </PrimaryButton>
+          )}
+          {step < LAST ? (
+            <PrimaryButton type="submit" icon={ArrowRight} className="flex-1">
+              Suivant
+            </PrimaryButton>
+          ) : (
+            <PrimaryButton type="submit" icon={Send} loading={create.isPending} disabled={create.isPending} className="flex-1">
+              Publier
+            </PrimaryButton>
+          )}
+        </footer>
       </form>
     </div>
   );

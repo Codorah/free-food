@@ -1,10 +1,9 @@
 import { useMemo, useRef, useState } from 'react';
-import { MapContainer, Marker, TileLayer } from 'react-leaflet';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { ArrowLeft, CalendarDays, CircleCheck, ExternalLink, MapPin, MessageCircle, PartyPopper, Send, Share2, Users, Utensils, UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { TILE_ATTRIBUTION, TILE_URL, foodPin } from '../components/mapPins';
+import { EventMiniMap } from '../components/AppMap';
 import { Avatar, AvatarStack, CertaintyLabel, EmptyState, IconButton, PrimaryButton, Spinner, Tag, TopBar, cx } from '../components/ui';
 import { useAddComment, useEvent, useToggleGoing } from '../lib/api';
 import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, type EventDetail as Detail } from '../lib/events';
@@ -176,20 +175,7 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
               </a>
             </div>
             <div className="relative h-40 rounded-xl overflow-hidden border border-surface-container">
-              <MapContainer
-                center={[coords.lat, coords.lng]}
-                zoom={15}
-                zoomControl={false}
-                dragging={false}
-                scrollWheelZoom={false}
-                doubleClickZoom={false}
-                touchZoom={false}
-                keyboard={false}
-                style={{ width: '100%', height: '100%' }}
-              >
-                <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} />
-                <Marker position={[coords.lat, coords.lng]} icon={foodPin} interactive={false} />
-              </MapContainer>
+              <EventMiniMap coords={coords} />
             </div>
           </section>
         )}

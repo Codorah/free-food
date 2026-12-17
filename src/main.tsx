@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import 'leaflet/dist/leaflet.css';
 import App from './App.tsx';
+import { MapsProvider } from './components/AppMap.tsx';
 import { LocationProvider } from './lib/location.tsx';
 import './index.css';
 
@@ -20,7 +21,9 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <LocationProvider>
-        <App />
+        <MapsProvider>
+          <App />
+        </MapsProvider>
       </LocationProvider>
     </QueryClientProvider>
   </StrictMode>,

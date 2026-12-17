@@ -1,34 +1,20 @@
-import { useEffect, useMemo, useState } from 'react';
-import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
+import { useMemo, useState } from 'react';
 import { ArrowRight, LocateFixed, Loader2, Search, SlidersHorizontal } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { EventsMap, type FlyTarget } from '../components/AppMap';
 import { goingLabel } from '../components/EventCard';
-import { TILE_ATTRIBUTION, TILE_URL, eventPin, mePin } from '../components/mapPins';
 import { IconButton, Tag } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { activeFilterCount, applyFilters, categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, type Coords } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { CategoryChips, type FeedProps } from './HomeFeed';
 
-function MapController({ target }: { target: { coords: Coords; zoom: number; key: number } | null }) {
-  const map = useMap();
-  useEffect(() => {
-    // The screen animates in: make sure Leaflet measures the final size.
-    const t = setTimeout(() => map.invalidateSize(), 250);
-    return () => clearTimeout(t);
-  }, [map]);
-  useEffect(() => {
-    if (target) map.flyTo([target.coords.lat, target.coords.lng], target.zoom, { duration: 0.8 });
-  }, [map, target]);
-  return null;
-}
-
 export default function MapScreen({ filters, setFilters, onOpenFilters, onOpenEvent }: FeedProps) {
   const { data: events } = useEvents();
   const loc = useLocation();
   const visible = useMemo(() => applyFilters(events ?? [], filters, loc.coords).filter((e) => eventCoords(e)), [events, filters, loc.coords]);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [flyTarget, setFlyTarget] = useState<{ coords: Coords; zoom: number; key: number } | null>(null);
+  const [flyTarget, setFlyTarget] = useState<FlyTarget | null>(null);
 
   // Default selection: the closest visible event.
   const selected = useMemo(() => {
@@ -52,31 +38,14 @@ export default function MapScreen({ filters, setFilters, onOpenFilters, onOpenEv
 
   return (
     <div className="relative h-full w-full overflow-hidden bg-surface-container-low">
-      <MapContainer
-        center={[loc.coords.lat, loc.coords.lng]}
-        zoom={13}
-        zoomControl={false}
-        className="absolute inset-0"
-        style={{ width: '100%', height: '100%' }}
-      >
-        <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} />
-        <MapController target={flyTarget} />
-        {loc.isReal && <Marker position={[loc.coords.lat, loc.coords.lng]} icon={mePin} interactive={false} />}
-        {visible.map((e) => {
-          const c = eventCoords(e)!;
-          const isSel = selected?.id === e.id;
-          return (
-            <Marker
-              key={`${e.id}-${isSel}`}
-              position={[c.lat, c.lng]}
-              icon={eventPin(e.type, Number(e.participant_count) || 0, isSel)}
-              zIndexOffset={isSel ? 1000 : 0}
-              eventHandlers={{ click: () => select(e.id) }}
-              title={e.name}
-            />
-          );
-        })}
-      </MapContainer>
+      <EventsMap
+        center={loc.coords}
+        userLocation={loc.isReal ? loc.coords : null}
+        events={visible}
+        selectedId={selected?.id ?? null}
+        flyTarget={flyTarget}
+        onSelect={select}
+      />
 
       <header className="absolute top-0 inset-x-0 z-[500] px-page-margin pt-gutter-lg flex flex-col gap-gutter-md pointer-events-none">
         <div className="flex items-center gap-gutter-sm pointer-events-auto">
