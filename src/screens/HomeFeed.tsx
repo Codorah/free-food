@@ -1,10 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Bell, ChevronDown, Clock, Loader2, MapPin, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
+import { Bell, ChevronDown, Clock, Loader2, MapPin, MessageCircle, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import AdSlot from '../components/AdSlot';
 import EventCard from '../components/EventCard';
 import { Chip, EmptyState, IconButton, PrimaryButton, SkeletonCard, Tag, cx } from '../components/ui';
 import { useEvents } from '../lib/api';
+import { lastSeenChatId, unreadCount, useChatMessages } from '../lib/chat';
+import { MY_ID } from '../lib/me';
 import {
   CATEGORIES,
   DEFAULT_FILTERS,
@@ -31,6 +33,18 @@ export interface FeedProps {
   setFilters: (f: Filters) => void;
   onOpenFilters: () => void;
   onOpenEvent: (id: number) => void;
+}
+
+/** New community messages since the last visit, polled gently in the background. */
+function useUnreadChat(): number {
+  const { data } = useChatMessages(30_000);
+  const [seen, setSeen] = useState(lastSeenChatId);
+  useEffect(() => {
+    const sync = () => setSeen(lastSeenChatId());
+    window.addEventListener('midounu:chat-seen', sync);
+    return () => window.removeEventListener('midounu:chat-seen', sync);
+  }, []);
+  return unreadCount(data, seen, MY_ID);
 }
 
 /** Quick category chips share the `types` filter with the Filters sheet. */
@@ -107,8 +121,9 @@ function NowCard({ event, from, now, onOpen }: { event: EventSummary; from: Coor
   );
 }
 
-export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEvent, onShare }: FeedProps & { onShare: () => void }) {
+export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEvent, onShare, onOpenChat }: FeedProps & { onShare: () => void; onOpenChat: () => void }) {
   const { data: events, isLoading, isError, refetch } = useEvents();
+  const unread = useUnreadChat();
   const loc = useLocation();
   const now = useNow();
   const visible = useMemo(() => applyFilters(events ?? [], filters, loc.coords, now), [events, filters, loc.coords, now]);
@@ -143,6 +158,12 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
             </span>
           </button>
           <div className="flex items-center gap-gutter-sm">
+            <IconButton
+              label={unread ? `Communauté, ${unread} nouveau${unread > 1 ? 'x' : ''} message${unread > 1 ? 's' : ''}` : 'Communauté'}
+              icon={MessageCircle}
+              badge={unread ? Math.min(unread, 99) : undefined}
+              onClick={onOpenChat}
+            />
             <IconButton label="Notifications" icon={Bell} onClick={() => toast('Les notifications arrivent bientôt 🔔')} />
             <IconButton label="Filtres" icon={SlidersHorizontal} badge={nActive || undefined} onClick={onOpenFilters} />
           </div>

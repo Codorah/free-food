@@ -111,7 +111,7 @@ export default function App() {
                 {overlay?.kind === 'detail' ? (
                   <EventDetail eventId={overlay.id} onBack={close} />
                 ) : tab === 'home' ? (
-                  <HomeFeed {...feedProps} onShare={() => goTab('create')} />
+                  <HomeFeed {...feedProps} onShare={() => goTab('create')} onOpenChat={() => open({ kind: 'chat' })} />
                 ) : tab === 'map' ? (
                   <MapScreen {...feedProps} />
                 ) : tab === 'create' ? (

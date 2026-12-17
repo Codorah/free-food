@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { ArrowLeft, MessagesSquare, Send } from 'lucide-react';
@@ -7,15 +7,8 @@ import toast from 'react-hot-toast';
 import { Avatar, IconButton, Spinner, TopBar, cx } from '../components/ui';
 import { NEED_ACCOUNT, request } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { markChatSeen, useChatMessages } from '../lib/chat';
 import { MY_ID, displayName } from '../lib/me';
-
-interface ChatMessage {
-  id: number;
-  user_email: string;
-  user_name: string | null;
-  content: string;
-  created_at: string;
-}
 
 const sqlDate = (s: string) => new Date(s.includes('T') ? s : `${s.replace(' ', 'T')}Z`);
 
@@ -25,11 +18,7 @@ export default function CommunityChat({ onBack }: { onBack: () => void }) {
   const [input, setInput] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
-  const { data: messages, isLoading } = useQuery({
-    queryKey: ['chat'],
-    queryFn: async () => (await fetch('/api/chat')).json() as Promise<ChatMessage[]>,
-    refetchInterval: 4000,
-  });
+  const { data: messages, isLoading } = useChatMessages(4000);
 
   const send = useMutation({
     mutationFn: (content: string) =>
@@ -44,6 +33,9 @@ export default function CommunityChat({ onBack }: { onBack: () => void }) {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages?.length]);
+
+  // Everything on screen counts as read: clears the dot on the home icon.
+  useEffect(() => markChatSeen(messages), [messages]);
 
   return (
     <div className="absolute inset-0 z-40 bg-surface flex flex-col">
