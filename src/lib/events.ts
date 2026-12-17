@@ -128,6 +128,18 @@ export function nowBadge(
   return { label: `Dans ${Math.floor(m / 60)} h`, live: false };
 }
 
+/** Today's events with what is live first, then upcoming, then earlier ones (stable). */
+export function rankToday<T extends Pick<EventSummary, 'date' | 'time'>>(events: T[], now = new Date()): T[] {
+  const rank = (e: T) => {
+    const m = differenceInMinutes(eventDate(e), now);
+    return m <= 0 && m > -LIVE_MINUTES ? 0 : m > 0 ? 1 : 2;
+  };
+  return events
+    .map((e, i) => ({ e, i, r: rank(e) }))
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.e);
+}
+
 export interface FeedDay<T> {
   key: string;
   label: string;

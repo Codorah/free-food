@@ -121,12 +121,13 @@ export default function Onboarding({ onDone }: { onDone: (next: Next) => void })
             animate="center"
             exit="exit"
             transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
-            drag="x"
+            // No drag on the form step: it would fight with typing in the pseudo field.
+            drag={step < LAST ? 'x' : false}
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={0.25}
             onDragEnd={onDragEnd}
             aria-live="polite"
-            className="flex-1 flex flex-col gap-gutter-lg touch-pan-y select-none"
+            className={cx('flex-1 flex flex-col gap-gutter-lg', step < LAST && 'touch-pan-y select-none')}
           >
             {slide ? (
               <>

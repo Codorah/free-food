@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Bell, ChevronDown, Clock, Loader2, MapPin, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import EventCard from '../components/EventCard';
@@ -15,6 +15,7 @@ import {
   formatKm,
   formatTime,
   nowBadge,
+  rankToday,
   splitFeed,
   type CategoryId,
   type Coords,
@@ -48,9 +49,25 @@ export function CategoryChips({ filters, setFilters, compact }: Pick<FeedProps, 
   );
 }
 
+/** Current time, refreshed every minute and when the tab becomes visible again. */
+function useNow(intervalMs = 60_000) {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const id = window.setInterval(tick, intervalMs);
+    const onVisible = () => document.visibilityState === 'visible' && tick();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      window.clearInterval(id);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [intervalMs]);
+  return now;
+}
+
 /** Compact card for the horizontal « En ce moment » strip. */
-function NowCard({ event, from, onOpen }: { event: EventSummary; from: Coords; onOpen: (id: number) => void }) {
-  const badge = nowBadge(event);
+function NowCard({ event, from, now, onOpen }: { event: EventSummary; from: Coords; now: Date; onOpen: (id: number) => void }) {
+  const badge = nowBadge(event, now);
   const km = formatKm(eventDistance(event, from));
   return (
     <button
@@ -91,9 +108,13 @@ function NowCard({ event, from, onOpen }: { event: EventSummary; from: Coords; o
 export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEvent, onShare }: FeedProps & { onShare: () => void }) {
   const { data: events, isLoading, isError, refetch } = useEvents();
   const loc = useLocation();
-  const visible = useMemo(() => applyFilters(events ?? [], filters, loc.coords), [events, filters, loc.coords]);
+  const now = useNow();
+  const visible = useMemo(() => applyFilters(events ?? [], filters, loc.coords, now), [events, filters, loc.coords, now]);
   const nActive = activeFilterCount(filters);
-  const { today, later } = useMemo(() => splitFeed(visible), [visible]);
+  const { today, later } = useMemo(() => {
+    const split = splitFeed(visible, now);
+    return { today: rankToday(split.today, now), later: split.later };
+  }, [visible, now]);
 
   const askLocation = async () => {
     const c = await loc.locate();
@@ -199,7 +220,7 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
                 </div>
                 <div className="flex gap-gutter-md overflow-x-auto no-scrollbar snap-x snap-mandatory -mx-page-margin px-page-margin pb-gutter-xs scroll-px-page-margin">
                   {today.map((e) => (
-                    <NowCard key={e.id} event={e} from={loc.coords} onOpen={onOpenEvent} />
+                    <NowCard key={e.id} event={e} from={loc.coords} now={now} onOpen={onOpenEvent} />
                   ))}
                 </div>
               </section>

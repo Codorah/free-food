@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nowBadge, splitFeed } from './events.ts';
+import { nowBadge, rankToday, splitFeed } from './events.ts';
 
 const now = new Date(2026, 11, 17, 18, 0);
 const at = (time: string | null) => ({ date: '2026-12-17', time });
@@ -32,4 +32,17 @@ test("splitFeed : aujourd'hui puis jours suivants, sans doublon", () => {
   const ids = [...today, ...later.flatMap((d) => d.items)].map((e) => e.id);
   assert.equal(ids.length, 5);
   assert.equal(new Set(ids).size, 5);
+});
+
+test("rankToday : en cours d'abord, puis à venir, puis plus tôt (ordre stable)", () => {
+  // Entrée triée par heure, comme le fournit applyFilters ; sans heure = 12h00.
+  const events = [
+    { id: 1, date: '2026-12-17', time: '09:00' },
+    { id: 2, date: '2026-12-17', time: null },
+    { id: 4, date: '2026-12-17', time: '17:30' },
+    { id: 5, date: '2026-12-17', time: '19:00' },
+    { id: 3, date: '2026-12-17', time: '20:00' },
+  ];
+  assert.deepEqual(rankToday(events, now).map((e) => e.id), [4, 5, 3, 1, 2]);
+  assert.equal(events[0].id, 1); // pas de mutation de l'entrée
 });
