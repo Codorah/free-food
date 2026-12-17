@@ -9,6 +9,7 @@ import AuthScreen from './screens/AuthScreen';
 import CommunityChat from './screens/CommunityChat';
 import CreateEvent from './screens/CreateEvent';
 import EventDetail from './screens/EventDetail';
+import InstallBanner from './components/InstallBanner';
 import FiltersSheet from './screens/FiltersSheet';
 import HomeFeed from './screens/HomeFeed';
 import MapScreen from './screens/MapScreen';
@@ -160,6 +161,8 @@ export default function App() {
           <AnimatePresence>
             {!onboarded && !shownAuth && <Onboarding key="onboarding" onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />}
           </AnimatePresence>
+
+          <InstallBanner enabled={onboarded && !shownAuth && overlay?.kind !== 'chat' && overlay?.kind !== 'filters'} />
 
           <AnimatePresence>
             {shownAuth && <AuthScreen key="auth" mode={shownAuth} reason={prompt} onModeChange={setAuthMode} onClose={closeAuth} />}

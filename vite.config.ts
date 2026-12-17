@@ -9,33 +9,28 @@ export default defineConfig({
     tailwindcss(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'mask-icon.svg'],
+      includeAssets: ['favicon.svg', 'apple-touch-icon.png', 'mask-icon.svg'],
       manifest: {
         name: 'Mivadounuu',
         short_name: 'Mivadounuu',
-        description: 'Trouve et partage les événements où l\'on mange gratuitement à Lomé',
+        description: "Trouve et partage les événements où l'on mange gratuitement à Lomé",
+        lang: 'fr',
+        start_url: '/',
+        scope: '/',
         theme_color: '#fdf5ee',
         background_color: '#fdf5ee',
         display: 'standalone',
+        orientation: 'portrait',
         icons: [
-          {
-            src: 'pwa-192x192.svg',
-            sizes: '192x192',
-            type: 'image/svg+xml'
-          },
-          {
-            src: 'pwa-512x512.svg',
-            sizes: '512x512',
-            type: 'image/svg+xml'
-          },
-          {
-            src: 'pwa-512x512.svg',
-            sizes: '512x512',
-            type: 'image/svg+xml',
-            purpose: 'any maskable'
-          }
-        ]
-      }
+          { src: 'pwa-192x192.png', sizes: '192x192', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png' },
+          { src: 'pwa-512x512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        ],
+      },
+      workbox: {
+        // API calls and uploaded photos are never served from the app shell.
+        navigateFallbackDenylist: [/^\/api\//, /^\/uploads\//],
+      },
     })
   ],
   server: {
