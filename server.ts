@@ -5,76 +5,40 @@ import path from "path";
 import { fileURLToPath } from "url";
 import fs from "fs";
 import { registerApi } from "./server/api.js";
+import { type Db, pgDb, sqliteDb } from "./server/db.js";
+import { seedIfEmpty } from "./server/seed.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const dbPath = process.env.DB_PATH || (process.env.VERCEL ? path.join("/tmp", "freefood.db") : "freefood.db");
 const port = Number(process.env.PORT) || 3000;
-const db = new Database(dbPath);
 
-// Vercel's filesystem is read-only except /tmp (wiped between cold starts: a hosted store is needed for production).
+// Production: Supabase Postgres (DATABASE_URL). Laptop: a SQLite file, created on first run.
+function openDb(): Db {
+  if (process.env.DATABASE_URL) return pgDb(process.env.DATABASE_URL);
+  if (process.env.VERCEL) console.warn("DATABASE_URL manquant : données dans /tmp, effacées au redémarrage.");
+  const dbPath = process.env.DB_PATH || (process.env.VERCEL ? path.join("/tmp", "freefood.db") : "freefood.db");
+  return sqliteDb(new Database(dbPath));
+}
+const db = openDb();
+
+// Vercel's filesystem is read-only except /tmp (wiped between cold starts: photos need a hosted store).
 const uploadDir = process.env.VERCEL ? path.join("/tmp", "uploads") : path.join(__dirname, "public", "uploads");
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-// Tables, auth and every /api route live in server/api.ts.
-const app = express();
-registerApi(app, db, uploadDir);
-
-// Seed database from JSON if empty
-const eventCount = db.prepare("SELECT COUNT(*) as count FROM events").get() as { count: number };
-if (eventCount.count === 0) {
-  const possiblePaths = [
-    path.join(__dirname, "src", "data", "initial_events.json"),
-    path.join(__dirname, "data", "initial_events.json"),
-    path.join(process.cwd(), "src", "data", "initial_events.json")
-  ];
-
-  let jsonPath = "";
-  for (const p of possiblePaths) {
-    if (fs.existsSync(p)) {
-      jsonPath = p;
-      break;
-    }
-  }
-
-  if (jsonPath) {
-    const initialData = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
-    const insert = db.prepare(`
-      INSERT INTO events (name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url, reporter_email)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-
-    // Seed events may use `day_offset` (days from today) instead of a fixed date,
-    // so the demo data never ends up entirely in the past.
-    const isoDay = (offset: number) => {
-      const d = new Date();
-      d.setDate(d.getDate() + offset);
-      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-    };
-
-    for (const event of initialData) {
-      insert.run(
-        event.name,
-        event.location,
-        event.latitude,
-        event.longitude,
-        typeof event.day_offset === "number" ? isoDay(event.day_offset) : event.date,
-        event.time,
-        event.type,
-        event.food_certainty,
-        event.description,
-        event.poster_url,
-        event.reporter_email
-      );
-    }
-    console.log(`Seeded ${initialData.length} events from JSON.`);
-  }
-}
-
 async function createServer() {
+  // Tables, auth and every /api route live in server/api.ts.
+  const app = express();
+  await registerApi(app, db, uploadDir);
+
+  // Demo events on a fresh laptop database (Postgres is seeded once with scripts/seed.ts).
+  if (db.dialect === "sqlite") {
+    const n = await seedIfEmpty(db, __dirname);
+    if (n) console.log(`Seeded ${n} events from JSON.`);
+  }
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
     // Loaded only in development: Vite is not part of the production server.
@@ -94,7 +58,8 @@ async function createServer() {
   return app;
 }
 
-const appPromise = createServer();
+let appPromise = createServer();
+appPromise.catch((err) => console.error("Démarrage impossible :", err?.message ?? err));
 
 if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
   appPromise.then(app => {
@@ -105,6 +70,17 @@ if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
 }
 
 export default async (req: any, res: any) => {
-  const app = await appPromise;
+  let app: express.Express;
+  try {
+    app = await appPromise;
+  } catch {
+    // Database unreachable at start-up: answer cleanly, and try again on the next request.
+    appPromise = createServer();
+    appPromise.catch(() => {});
+    res.statusCode = 503;
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.end(JSON.stringify({ error: "Service momentanément indisponible, réessaie dans un instant." }));
+    return;
+  }
   return app(req, res);
 };

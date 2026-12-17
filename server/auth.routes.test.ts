@@ -4,14 +4,18 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import Database from 'better-sqlite3';
 import express from 'express';
+import { sqliteDb } from './db.ts';
 import { createAuth } from './auth.ts';
+import { ensureSchema } from './schema.ts';
 
 let server: Server;
 let base = '';
 const db = new Database(':memory:');
+const adb = sqliteDb(db);
 
 before(async () => {
-  const auth = createAuth(db);
+  await ensureSchema(adb);
+  const auth = createAuth(adb);
   const app = express();
   app.use(express.json());
   app.use(auth.session);

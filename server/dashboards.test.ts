@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import Database from 'better-sqlite3';
 import express from 'express';
+import { sqliteDb } from './db.ts';
 import { registerApi } from './api.ts';
 import { hashPassword } from './auth.ts';
 
@@ -37,7 +38,7 @@ const event = (name: string) => ({ name, location: 'Tokoin', latitude: 6.15, lon
 
 before(async () => {
   const app = express();
-  registerApi(app, new Database(':memory:'), os.tmpdir(), { adminEmail: 'Admin@Example.test', adminPasswordHash: await hashPassword(ADMIN_PASSWORD) });
+  await registerApi(app, sqliteDb(new Database(':memory:')), os.tmpdir(), { adminEmail: 'Admin@Example.test', adminPasswordHash: await hashPassword(ADMIN_PASSWORD) });
   await new Promise<void>((r) => (server = app.listen(0, () => r())));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   ({ cookie: alice, id: aliceId } = await signup('95000001', 'Alice'));
@@ -145,7 +146,7 @@ test('admin: 5 wrong passwords → 429', async () => {
 
 test('admin disabled when not configured', async () => {
   const app = express();
-  registerApi(app, new Database(':memory:'), os.tmpdir(), {});
+  await registerApi(app, sqliteDb(new Database(':memory:')), os.tmpdir(), {});
   const s = await new Promise<Server>((r) => {
     const x = app.listen(0, () => r(x));
   });

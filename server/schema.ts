@@ -1,0 +1,114 @@
+import type { Db } from './db.js';
+
+/**
+ * Tables for SQLite (laptop, tests). In production the Postgres tables come from
+ * supabase/migrations/*.sql, applied once: the app's database user can't change the schema.
+ */
+const SQLITE_SCHEMA = `
+  CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    phone TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    pseudo TEXT NOT NULL,
+    real_name TEXT,
+    verified INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id),
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    location TEXT NOT NULL,
+    latitude REAL,
+    longitude REAL,
+    date TEXT NOT NULL,
+    time TEXT,
+    type TEXT,
+    food_certainty TEXT DEFAULT 'unknown',
+    description TEXT,
+    poster_url TEXT,
+    reporter_email TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS participants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER,
+    user_email TEXT,
+    FOREIGN KEY(event_id) REFERENCES events(id)
+  );
+  CREATE TABLE IF NOT EXISTS comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER,
+    user_email TEXT,
+    content TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(event_id) REFERENCES events(id)
+  );
+  CREATE TABLE IF NOT EXISTS reports (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER,
+    user_email TEXT,
+    reason TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY(event_id) REFERENCES events(id)
+  );
+  CREATE TABLE IF NOT EXISTS chat_messages (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_email TEXT NOT NULL,
+    content TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  );
+  CREATE TABLE IF NOT EXISTS organizer_requests (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    org_name TEXT NOT NULL,
+    kind TEXT,
+    contact TEXT,
+    message TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    decided_at DATETIME
+  );
+  CREATE TABLE IF NOT EXISTS boosts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    offer TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    days INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    decided_at DATETIME
+  );
+  CREATE TABLE IF NOT EXISTS admin_sessions (
+    token_hash TEXT PRIMARY KEY,
+    expires_at INTEGER NOT NULL
+  );
+`;
+
+/** Columns added after the first release, for SQLite files made by older versions. */
+const LATER_COLUMNS: [table: string, column: string, definition: string][] = [
+  ['users', 'account_type', "TEXT NOT NULL DEFAULT 'user'"],
+  ['users', 'role', "TEXT NOT NULL DEFAULT 'user'"],
+  ['events', 'featured_until', 'INTEGER'],
+  ['events', 'view_count', 'INTEGER NOT NULL DEFAULT 0'],
+];
+
+export async function ensureSchema(db: Db): Promise<void> {
+  if (db.dialect === 'pg') {
+    // Fail fast with a clear message if the migration was never applied.
+    await db.get('SELECT 1 FROM events LIMIT 1').catch((err) => {
+      throw new Error(`La base Postgres n'a pas les tables de Mivadounuu (appliquer supabase/migrations) : ${err.message}`);
+    });
+    return;
+  }
+  await db.exec(SQLITE_SCHEMA);
+  for (const [table, column, definition] of LATER_COLUMNS) {
+    const cols = await db.all<{ name: string }>(`PRAGMA table_info(${table})`);
+    if (!cols.some((c) => c.name === column)) await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+  }
+}

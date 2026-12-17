@@ -1,7 +1,7 @@
 import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
-import type Database from 'better-sqlite3';
 import express from 'express';
+import type { Db } from './db.js';
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -159,36 +159,10 @@ function cookieHeader(value: string, maxAge: number): string {
   return `${SESSION_COOKIE}=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${maxAge}${secure}`;
 }
 
-export function createAuth(db: Database.Database, hooks: { onSignup?: (userId: string, input: SignupInput) => void } = {}) {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      phone TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      pseudo TEXT NOT NULL,
-      real_name TEXT,
-      verified INTEGER NOT NULL DEFAULT 0,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-    CREATE TABLE IF NOT EXISTS sessions (
-      token_hash TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES users(id),
-      expires_at INTEGER NOT NULL
-    );
-  `);
-
-  // Columns added after the first release: add them to existing databases.
-  const cols = (db.prepare('PRAGMA table_info(users)').all() as { name: string }[]).map((c) => c.name);
-  if (!cols.includes('account_type')) db.exec("ALTER TABLE users ADD COLUMN account_type TEXT NOT NULL DEFAULT 'user'");
-  if (!cols.includes('role')) db.exec("ALTER TABLE users ADD COLUMN role TEXT NOT NULL DEFAULT 'user'");
-
-  const byId = db.prepare('SELECT * FROM users WHERE id = ?');
-  const byPhone = db.prepare('SELECT * FROM users WHERE phone = ?');
-  const insertUser = db.prepare('INSERT INTO users (id, phone, password_hash, pseudo, real_name) VALUES (?, ?, ?, ?, ?)');
-  const insertSession = db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)');
-  const sessionUser = db.prepare('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?');
-  const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
-  const purgeSessions = db.prepare('DELETE FROM sessions WHERE expires_at <= ?');
+export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: SignupInput, db: Db) => Promise<void> } = {}) {
+  // Tables: see schema.ts (SQLite) and supabase/migrations (Postgres).
+  const byId = (id: string) => db.get<UserRow>('SELECT * FROM users WHERE id = ?', id);
+  const byPhone = (phone: string) => db.get<UserRow>('SELECT * FROM users WHERE phone = ?', phone);
 
   /** Recent attempts per key (a phone number or an address), forgotten once old. */
   const buckets = new Map<string, number[]>();
@@ -198,19 +172,23 @@ export function createAuth(db: Database.Database, hooks: { onSignup?: (userId: s
     if (buckets.size > 20_000) for (const [k, v] of buckets) if (now - v[v.length - 1] > SIGNUP_WINDOW_MS) buckets.delete(k);
   };
 
-  const openSession = (res: express.Response, userId: string) => {
+  const openSession = async (res: express.Response, userId: string) => {
     const token = randomBytes(32).toString('base64url');
-    insertSession.run(sha256(token), userId, Date.now() + SESSION_DAYS * 86_400_000);
+    await db.run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, Date.now() + SESSION_DAYS * 86_400_000);
     res.setHeader('Set-Cookie', cookieHeader(token, SESSION_DAYS * 86_400));
   };
 
-  const session: express.RequestHandler = (req, _res, next) => {
-    const token = readCookie(req.headers.cookie, SESSION_COOKIE);
-    if (token) {
-      const row = sessionUser.get(sha256(token), Date.now()) as { user_id: string } | undefined;
-      if (row) req.userId = row.user_id;
+  const session: express.RequestHandler = async (req, _res, next) => {
+    try {
+      const token = readCookie(req.headers.cookie, SESSION_COOKIE);
+      if (token) {
+        const row = await db.get<{ user_id: string }>('SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?', sha256(token), Date.now());
+        if (row) req.userId = row.user_id;
+      }
+      next();
+    } catch (err) {
+      next(err);
     }
-    next();
   };
 
   const requireUser: express.RequestHandler = (req, res, next) => {
@@ -227,17 +205,24 @@ export function createAuth(db: Database.Database, hooks: { onSignup?: (userId: s
     const check = validateSignup(req.body);
     if ('error' in check) return res.status(400).json({ error: check.error });
     const { phone, password, pseudo, realName, accountType } = check.value;
-    if (byPhone.get(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
+    if (await byPhone(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
     hit(ipKey, SIGNUP_WINDOW_MS, now);
     // Always a fresh id chosen by the server: an id sent by a client could be someone else's.
     const id = `u_${randomBytes(9).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '0').slice(0, 12)}`;
     const hash = await hashPassword(password);
-    if (byPhone.get(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
-    insertUser.run(id, phone, hash, pseudo, realName);
-    if (accountType === 'organizer') db.prepare("UPDATE users SET account_type = 'organizer' WHERE id = ?").run(id);
-    hooks.onSignup?.(id, check.value);
-    openSession(res, id);
-    res.status(201).json(toPublic(byId.get(id) as UserRow));
+    if (await byPhone(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
+    try {
+      await db.tx(async (t) => {
+        await t.run('INSERT INTO users (id, phone, password_hash, pseudo, real_name, account_type) VALUES (?, ?, ?, ?, ?, ?)', id, phone, hash, pseudo, realName, accountType);
+        await hooks.onSignup?.(id, check.value, t);
+      });
+    } catch (err) {
+      // Two sign-ups with the same number at the same moment: the database keeps only one.
+      if (await byPhone(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
+      throw err;
+    }
+    await openSession(res, id);
+    res.status(201).json(toPublic((await byId(id))!));
   });
 
   router.post('/login', async (req, res) => {
@@ -249,7 +234,7 @@ export function createAuth(db: Database.Database, hooks: { onSignup?: (userId: s
     if (recent(phoneKey, FAIL_WINDOW_MS, now).length >= MAX_FAILS || recent(ipKey, FAIL_WINDOW_MS, now).length >= MAX_FAILS_PER_IP) {
       return res.status(429).json({ error: TOO_MANY });
     }
-    const user = phone ? (byPhone.get(phone) as UserRow | undefined) : undefined;
+    const user = phone ? await byPhone(phone) : undefined;
     const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
     if (!user || !ok) {
       hit(phoneKey, FAIL_WINDOW_MS, now);
@@ -257,25 +242,25 @@ export function createAuth(db: Database.Database, hooks: { onSignup?: (userId: s
       return res.status(401).json({ error: BAD_LOGIN });
     }
     buckets.delete(phoneKey);
-    purgeSessions.run(now);
-    openSession(res, user.id);
+    await db.run('DELETE FROM sessions WHERE expires_at <= ?', now);
+    await openSession(res, user.id);
     res.json(toPublic(user));
   });
 
-  router.post('/logout', (req, res) => {
+  router.post('/logout', async (req, res) => {
     const token = readCookie(req.headers.cookie, SESSION_COOKIE);
-    if (token) deleteSession.run(sha256(token));
+    if (token) await db.run('DELETE FROM sessions WHERE token_hash = ?', sha256(token));
     res.setHeader('Set-Cookie', cookieHeader('', 0));
     res.json({ success: true });
   });
 
-  router.get('/me', (req, res) => {
-    const user = req.userId ? (byId.get(req.userId) as UserRow | undefined) : undefined;
+  router.get('/me', async (req, res) => {
+    const user = req.userId ? await byId(req.userId) : undefined;
     res.json(user ? toPublic(user) : null);
   });
 
-  router.patch('/me', requireUser, (req, res) => {
-    const user = byId.get(req.userId) as UserRow;
+  router.patch('/me', requireUser, async (req, res) => {
+    const user = (await byId(req.userId!))!;
     let pseudo = user.pseudo;
     let realName = user.real_name;
     if (req.body?.pseudo !== undefined) {
@@ -288,8 +273,8 @@ export function createAuth(db: Database.Database, hooks: { onSignup?: (userId: s
       if (raw.length > 60) return res.status(400).json({ error: 'Le nom réel doit faire 60 caractères maximum.' });
       realName = raw;
     }
-    db.prepare('UPDATE users SET pseudo = ?, real_name = ? WHERE id = ?').run(pseudo, realName, user.id);
-    res.json(toPublic(byId.get(user.id) as UserRow));
+    await db.run('UPDATE users SET pseudo = ?, real_name = ? WHERE id = ?', pseudo, realName, user.id);
+    res.json(toPublic((await byId(user.id))!));
   });
 
   return { router, session, requireUser };

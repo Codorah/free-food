@@ -1,82 +1,35 @@
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type Database from 'better-sqlite3';
 import express from 'express';
 import multer from 'multer';
+import './async-errors.js';
 import { createAuth } from './auth.js';
-import { type AdminConfig, createAdminRouter, createOrganizerRouter, migrateDashboards } from './dashboards.js';
+import { type AdminConfig, createAdminRouter, createOrganizerRouter } from './dashboards.js';
+import type { Db } from './db.js';
+import { ensureSchema } from './schema.js';
 
 /**
  * Every /api route of the app. Reads are open to visitors; anything that writes
  * needs an account, and always uses the signed-in user's id (never one sent by
  * the client).
  */
-export function registerApi(
+export async function registerApi(
   app: express.Express,
-  db: Database.Database,
+  db: Db,
   uploadDir: string,
   // Admin login comes from the server's environment (ADMIN_EMAIL, ADMIN_PASSWORD_HASH), never from the code.
   admin: AdminConfig = { adminEmail: process.env.ADMIN_EMAIL, adminPasswordHash: process.env.ADMIN_PASSWORD_HASH },
-): void {
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS events (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      name TEXT NOT NULL,
-      location TEXT NOT NULL,
-      latitude REAL,
-      longitude REAL,
-      date TEXT NOT NULL,
-      time TEXT,
-      type TEXT,
-      food_certainty TEXT DEFAULT 'unknown',
-      description TEXT,
-      poster_url TEXT,
-      reporter_email TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-
-    CREATE TABLE IF NOT EXISTS participants (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      event_id INTEGER,
-      user_email TEXT,
-      FOREIGN KEY(event_id) REFERENCES events(id)
-    );
-
-    CREATE TABLE IF NOT EXISTS comments (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      event_id INTEGER,
-      user_email TEXT,
-      content TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY(event_id) REFERENCES events(id)
-    );
-
-    CREATE TABLE IF NOT EXISTS reports (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      event_id INTEGER,
-      user_email TEXT,
-      reason TEXT,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-      FOREIGN KEY(event_id) REFERENCES events(id)
-    );
-
-    CREATE TABLE IF NOT EXISTS chat_messages (
-      id INTEGER PRIMARY KEY AUTOINCREMENT,
-      user_email TEXT NOT NULL,
-      content TEXT NOT NULL,
-      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
-    );
-  `);
+): Promise<void> {
+  await ensureSchema(db);
 
   const auth = createAuth(db, {
     // « J'organise des événements » at sign-up: the request waits for the admin's validation.
-    onSignup: (userId, input) => {
+    onSignup: async (userId, input, t) => {
       if (!input.organization) return;
-      db.prepare('INSERT INTO organizer_requests (user_id, org_name, kind) VALUES (?, ?, ?)').run(userId, input.organization.org_name, input.organization.kind);
+      await t.run('INSERT INTO organizer_requests (user_id, org_name, kind) VALUES (?, ?, ?)', userId, input.organization.org_name, input.organization.kind);
     },
   });
-  migrateDashboards(db);
   // Photos are kept in memory, checked by their first bytes, then written under a name we choose.
   const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: MAX_UPLOAD, files: 1 } }).single('image');
 
@@ -108,9 +61,13 @@ export function registerApi(
     if (writes.size > 10_000) for (const [k, v] of writes) if (now - v[v.length - 1] >= 60_000) writes.delete(k);
     next();
   };
-  const eventExists = db.prepare('SELECT 1 FROM events WHERE id = ?');
-  const needEvent: express.RequestHandler = (req, res, next) => {
-    if (!eventExists.get(req.params.id)) return res.status(404).json({ error: 'Événement introuvable.' });
+  // Event ids are numbers: anything else is simply not found (Postgres would reject it outright).
+  app.param('id', (req, res, next, id: string) => {
+    if (/^\d{1,9}$/.test(id)) return next();
+    res.status(404).json({ error: 'Événement introuvable.' });
+  });
+  const needEvent: express.RequestHandler = async (req, res, next) => {
+    if (!(await db.get('SELECT 1 AS x FROM events WHERE id = ?', Number(req.params.id)))) return res.status(404).json({ error: 'Événement introuvable.' });
     next();
   };
 
@@ -127,10 +84,9 @@ export function registerApi(
     });
   });
 
-  app.get('/api/events', (req, res) => {
+  app.get('/api/events', async (req, res) => {
     const user = req.userId ?? (typeof req.query.user === 'string' ? req.query.user : '');
-    const events = db
-      .prepare(
+    const events = await db.all(
         `SELECT e.*,
         (SELECT COUNT(*) FROM participants WHERE event_id = e.id) as participant_count,
         (SELECT COUNT(*) FROM comments WHERE event_id = e.id) as comment_count,
@@ -139,85 +95,83 @@ export function registerApi(
         (SELECT role = 'organizer' FROM users WHERE id = e.reporter_email) as host_organizer
         FROM events e
         ORDER BY date ASC, time ASC`,
-      )
-      .all(user, Date.now());
+      user,
+      Date.now(),
+    );
     res.json(events);
   });
 
-  app.get('/api/events/:id', (req, res) => {
-    const event = db
-      .prepare(
-        `SELECT e.*, (COALESCE(e.featured_until, 0) > ?) as featured, u.pseudo AS host_name, (u.role = 'organizer') AS host_organizer
+  app.get('/api/events/:id', async (req, res) => {
+    const id = Number(req.params.id);
+    const event = await db.get(
+      `SELECT e.*, (COALESCE(e.featured_until, 0) > ?) as featured, u.pseudo AS host_name, (u.role = 'organizer') AS host_organizer
         FROM events e LEFT JOIN users u ON u.id = e.reporter_email WHERE e.id = ?`,
-      )
-      .get(Date.now(), req.params.id);
+      Date.now(),
+      id,
+    );
     if (!event) return res.status(404).json({ error: 'Event not found' });
-    db.prepare('UPDATE events SET view_count = view_count + 1 WHERE id = ?').run(req.params.id);
-    const participants = db
-      .prepare('SELECT p.user_email, u.pseudo AS user_name FROM participants p LEFT JOIN users u ON u.id = p.user_email WHERE p.event_id = ?')
-      .all(req.params.id);
-    const comments = db
-      .prepare('SELECT c.*, u.pseudo AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_email WHERE c.event_id = ? ORDER BY c.created_at DESC, c.id DESC')
-      .all(req.params.id);
+    const [, participants, comments] = await Promise.all([
+      db.run('UPDATE events SET view_count = view_count + 1 WHERE id = ?', id),
+      db.all('SELECT p.user_email, u.pseudo AS user_name FROM participants p LEFT JOIN users u ON u.id = p.user_email WHERE p.event_id = ?', id),
+      db.all('SELECT c.*, u.pseudo AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_email WHERE c.event_id = ? ORDER BY c.created_at DESC, c.id DESC', id),
+    ]);
     res.json({ ...event, participants, comments });
   });
 
-  app.post('/api/events', auth.requireUser, writeLimit, (req, res) => {
+  app.post('/api/events', auth.requireUser, writeLimit, async (req, res) => {
     const check = validateEvent(req.body);
     if ('error' in check) return res.status(400).json({ error: check.error });
     const { name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url } = check.value;
     try {
-      const info = db
-        .prepare(
-          `INSERT INTO events (name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url, reporter_email)
+      const id = await db.insert(
+        `INSERT INTO events (name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url, reporter_email)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        )
-        .run(name, location, latitude, longitude, date, time, type || 'Divers', food_certainty || 'unknown', description ?? null, poster_url ?? null, req.userId);
-      res.json({ id: info.lastInsertRowid });
+        name, location, latitude, longitude, date, time, type || 'Divers', food_certainty || 'unknown', description ?? null, poster_url ?? null, req.userId,
+      );
+      res.json({ id });
     } catch (err: any) {
       console.error('Save Event Error:', err);
       res.status(500).json({ error: "L'événement n'a pas pu être enregistré." });
     }
   });
 
-  app.post('/api/events/:id/join', auth.requireUser, needEvent, (req, res) => {
-    const existing = db.prepare('SELECT id FROM participants WHERE event_id = ? AND user_email = ?').get(req.params.id, req.userId);
+  app.post('/api/events/:id/join', auth.requireUser, needEvent, async (req, res) => {
+    const id = Number(req.params.id);
+    const existing = await db.get('SELECT id FROM participants WHERE event_id = ? AND user_email = ?', id, req.userId);
     if (existing) return res.json({ success: true, message: 'Already joined' });
-    db.prepare('INSERT INTO participants (event_id, user_email) VALUES (?, ?)').run(req.params.id, req.userId);
+    await db.run('INSERT INTO participants (event_id, user_email) VALUES (?, ?)', id, req.userId);
     res.json({ success: true });
   });
 
-  app.delete('/api/events/:id/join', auth.requireUser, (req, res) => {
-    db.prepare('DELETE FROM participants WHERE event_id = ? AND user_email = ?').run(req.params.id, req.userId);
+  app.delete('/api/events/:id/join', auth.requireUser, async (req, res) => {
+    await db.run('DELETE FROM participants WHERE event_id = ? AND user_email = ?', Number(req.params.id), req.userId);
     res.json({ success: true });
   });
 
-  app.post('/api/events/:id/comments', auth.requireUser, writeLimit, needEvent, (req, res) => {
+  app.post('/api/events/:id/comments', auth.requireUser, writeLimit, needEvent, async (req, res) => {
     const content = cleanText(req.body?.content, 500);
     if ('error' in content) return res.status(400).json({ error: content.error });
-    db.prepare('INSERT INTO comments (event_id, user_email, content) VALUES (?, ?, ?)').run(req.params.id, req.userId, content.value);
+    await db.run('INSERT INTO comments (event_id, user_email, content) VALUES (?, ?, ?)', Number(req.params.id), req.userId, content.value);
     res.json({ success: true });
   });
 
-  app.post('/api/events/:id/report', auth.requireUser, writeLimit, needEvent, (req, res) => {
+  app.post('/api/events/:id/report', auth.requireUser, writeLimit, needEvent, async (req, res) => {
     const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : null;
-    db.prepare('INSERT INTO reports (event_id, user_email, reason) VALUES (?, ?, ?)').run(req.params.id, req.userId, reason || null);
+    await db.run('INSERT INTO reports (event_id, user_email, reason) VALUES (?, ?, ?)', Number(req.params.id), req.userId, reason || null);
     res.json({ success: true });
   });
 
-  app.get('/api/chat', (_req, res) => {
-    const messages = db
-      .prepare(
-        'SELECT * FROM (SELECT m.*, u.pseudo AS user_name FROM chat_messages m LEFT JOIN users u ON u.id = m.user_email ORDER BY m.id DESC LIMIT 100) ORDER BY id ASC',
-      )
-      .all();
+  app.get('/api/chat', async (_req, res) => {
+    const messages = await db.all(
+      'SELECT * FROM (SELECT m.*, u.pseudo AS user_name FROM chat_messages m LEFT JOIN users u ON u.id = m.user_email ORDER BY m.id DESC LIMIT 100) AS latest ORDER BY id ASC',
+    );
     res.json(messages);
   });
 
-  app.post('/api/chat', auth.requireUser, writeLimit, (req, res) => {
+  app.post('/api/chat', auth.requireUser, writeLimit, async (req, res) => {
     const content = cleanText(req.body?.content, 500);
     if ('error' in content) return res.status(400).json({ error: content.error });
-    db.prepare('INSERT INTO chat_messages (user_email, content) VALUES (?, ?)').run(req.userId, content.value);
+    await db.run('INSERT INTO chat_messages (user_email, content) VALUES (?, ?)', req.userId, content.value);
     res.json({ success: true });
   });
 

@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import Database from 'better-sqlite3';
 import express from 'express';
+import { sqliteDb } from './db.ts';
 import { registerApi } from './api.ts';
 
 let server: Server;
@@ -30,7 +31,7 @@ async function signup(phone: string, extra: Record<string, unknown> = {}, ip = '
 before(async () => {
   const app = express();
   db = new Database(':memory:');
-  registerApi(app, db, uploadDir);
+  await registerApi(app, sqliteDb(db), uploadDir);
   await new Promise<void>((r) => (server = app.listen(0, () => r())));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const res = await signup('92000001');

@@ -5,6 +5,7 @@ import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 import Database from 'better-sqlite3';
 import express from 'express';
+import { sqliteDb } from './db.ts';
 import { registerApi } from './api.ts';
 
 let server: Server;
@@ -14,7 +15,7 @@ let userId = '';
 
 before(async () => {
   const app = express();
-  registerApi(app, new Database(':memory:'), os.tmpdir());
+  await registerApi(app, sqliteDb(new Database(':memory:')), os.tmpdir());
   await new Promise<void>((resolve) => {
     server = app.listen(0, () => resolve());
   });
