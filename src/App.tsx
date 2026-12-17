@@ -3,7 +3,6 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Toaster } from 'react-hot-toast';
 import BottomNav, { type Tab } from './components/BottomNav';
 import { DEFAULT_FILTERS, type Filters } from './lib/events';
-import { useLocation } from './lib/location';
 import Agenda from './screens/Agenda';
 import CommunityChat from './screens/CommunityChat';
 import CreateEvent from './screens/CreateEvent';
@@ -25,7 +24,6 @@ function readDeepLink(): number | null {
 }
 
 export default function App() {
-  const loc = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const [tab, setTab] = useState<Tab>('home');
   const [overlay, setOverlay] = useState<Overlay | null>(null);
@@ -62,11 +60,10 @@ export default function App() {
     setTab(next);
   };
 
-  const finishOnboarding = (next: Tab, askLocation = false) => {
+  const finishOnboarding = (next: Tab) => {
     localStorage.setItem(ONBOARDED_KEY, '1');
     setOnboarded(true);
     setTab(next);
-    if (askLocation) void loc.locate();
   };
 
   const openEvent = (id: number) => open({ kind: 'detail', id });
@@ -139,7 +136,7 @@ export default function App() {
 
         <AnimatePresence>
           {!onboarded && (
-            <Onboarding key="onboarding" onFind={() => finishOnboarding('home', true)} onShare={() => finishOnboarding('create')} onSkip={() => finishOnboarding('home')} />
+            <Onboarding key="onboarding" onDone={finishOnboarding} />
           )}
         </AnimatePresence>
 
