@@ -100,8 +100,20 @@ export function CertaintyLabel({ value, className }: { value: string | null | un
 
 /* ---------- Avatars ---------- */
 
-export function Avatar({ userId, label: labelOverride, size = 36, className }: { userId: string; label?: string; size?: number; className?: string }) {
-  const label = labelOverride || displayName(userId);
+export function Avatar({
+  userId,
+  name,
+  label: labelOverride,
+  size = 36,
+  className,
+}: {
+  userId: string;
+  name?: string | null;
+  label?: string;
+  size?: number;
+  className?: string;
+}) {
+  const label = labelOverride || displayName(userId, name);
   return (
     <span
       className={cx('inline-flex items-center justify-center rounded-full font-label shrink-0 border-2 border-surface-container-lowest', avatarStyle(userId), className)}
@@ -114,13 +126,26 @@ export function Avatar({ userId, label: labelOverride, size = 36, className }: {
 }
 
 /** Overlapping avatars; uses placeholders when only a count is known. */
-export function AvatarStack({ ids, count, size = 28, max = 3 }: { ids?: string[]; count?: number; size?: number; max?: number }) {
+export function AvatarStack({
+  ids,
+  names,
+  count,
+  size = 28,
+  max = 3,
+}: {
+  ids?: string[];
+  /** Pseudos by user id, for the initials. */
+  names?: Record<string, string | null>;
+  count?: number;
+  size?: number;
+  max?: number;
+}) {
   const list = (ids ?? Array.from({ length: Math.min(max, count ?? 0) }, (_, i) => `placeholder-${i}`)).slice(0, max);
   if (!list.length) return null;
   return (
     <span className="flex -space-x-2">
       {list.map((id) => (
-        <Avatar key={id} userId={id} size={size} />
+        <Avatar key={id} userId={id} name={names?.[id]} size={size} />
       ))}
     </span>
   );

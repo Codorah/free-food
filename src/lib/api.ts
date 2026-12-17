@@ -2,11 +2,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EventDetail, EventSummary } from './events';
 import { MY_ID } from './me';
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+let onUnauthorized: ((message: string) => void) | null = null;
+
+/** Called when a write is refused because the session is missing or expired. */
+export function setUnauthorizedHandler(fn: ((message: string) => void) | null): void {
+  onUnauthorized = fn;
+}
+
+export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.error || `Erreur ${res.status}`);
+    const message = body.error || `Erreur ${res.status}`;
+    if (res.status === 401 && init?.method && init.method !== 'GET') onUnauthorized?.(message);
+    throw new Error(message);
   }
   return res.json() as Promise<T>;
 }

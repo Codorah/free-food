@@ -27,12 +27,14 @@ export interface EventComment {
   id: number;
   event_id: number;
   user_email: string;
+  /** Pseudo of the account, or null for anonymous history. */
+  user_name: string | null;
   content: string;
   created_at: string;
 }
 
 export interface EventDetail extends EventSummary {
-  participants: { user_email: string }[];
+  participants: { user_email: string; user_name: string | null }[];
   comments: EventComment[];
 }
 

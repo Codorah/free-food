@@ -1,8 +1,10 @@
 import { useCallback, useState } from 'react';
 
 /**
- * Lightweight identity until real accounts exist: a random id kept on this
- * device, plus an optional display name. Sent as `user_email` to the API.
+ * Who "me" is. Every phone keeps an anonymous id (DEVICE_ID). Once signed in,
+ * MY_ID becomes the account id (see AuthProvider, which sets it before the app
+ * renders). The server uses its session for writes; MY_ID is for display
+ * ("Toi", "Tu y vas") and for reads.
  */
 const ID_KEY = 'midounu:id';
 const NAME_KEY = 'midounu:name';
@@ -16,7 +18,14 @@ function readId(): string {
   return id;
 }
 
-export const MY_ID = readId();
+export const DEVICE_ID = readId();
+
+// `let` export: importers see the updated value (ES modules live binding).
+export let MY_ID = DEVICE_ID;
+
+export function setSessionUser(id: string | null): void {
+  MY_ID = id ?? DEVICE_ID;
+}
 
 export function useMyName() {
   const [name, setNameState] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
@@ -29,9 +38,10 @@ export function useMyName() {
 }
 
 /** Human label for a participant/commenter id. */
-export function displayName(userId: string | null | undefined): string {
+export function displayName(userId: string | null | undefined, name?: string | null): string {
   if (!userId) return 'Voisin·e';
   if (userId === MY_ID) return 'Toi';
+  if (name) return name;
   if (userId.includes('@')) {
     const local = userId.split('@')[0].replace(/[._-]+/g, ' ').trim();
     if (local && local !== 'anonymous') return local.charAt(0).toUpperCase() + local.slice(1);
