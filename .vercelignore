@@ -1,0 +1,9 @@
+design
+backup
+.superpowers
+dist
+*.db
+public/uploads/*
+.env
+.env.*
+!.env.example
