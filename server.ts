@@ -1,5 +1,4 @@
 import express from "express";
-import { createServer as createViteServer } from "vite";
 import Database from "better-sqlite3";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -13,7 +12,8 @@ const dbPath = process.env.DB_PATH || (process.env.VERCEL ? path.join("/tmp", "f
 const port = Number(process.env.PORT) || 3000;
 const db = new Database(dbPath);
 
-const uploadDir = path.join(__dirname, "public", "uploads");
+// Vercel's filesystem is read-only except /tmp (wiped between cold starts: a hosted store is needed for production).
+const uploadDir = process.env.VERCEL ? path.join("/tmp", "uploads") : path.join(__dirname, "public", "uploads");
 if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
@@ -76,6 +76,8 @@ if (eventCount.count === 0) {
 async function createServer() {
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production" && !process.env.VERCEL) {
+    // Loaded only in development: Vite is not part of the production server.
+    const { createServer: createViteServer } = await import("vite");
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: process.env.HMR_PORT ? { port: Number(process.env.HMR_PORT) } : undefined },
       appType: "spa",
