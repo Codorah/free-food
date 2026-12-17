@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
 import { Bell, ChevronDown, Clock, Loader2, MapPin, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
 import toast from 'react-hot-toast';
+import AdSlot from '../components/AdSlot';
 import EventCard from '../components/EventCard';
 import { Chip, EmptyState, IconButton, PrimaryButton, SkeletonCard, Tag, cx } from '../components/ui';
 import { useEvents } from '../lib/api';
@@ -22,6 +23,7 @@ import {
   type EventSummary,
   type Filters,
 } from '../lib/events';
+import { AD_EVERY, adAfter } from '../lib/ads';
 import { useLocation } from '../lib/location';
 
 export interface FeedProps {
@@ -115,6 +117,7 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
     const split = splitFeed(visible, now);
     return { today: rankToday(split.today, now), later: split.later };
   }, [visible, now]);
+  const laterCount = later.reduce((n, g) => n + g.items.length, 0);
 
   const askLocation = async () => {
     const c = await loc.locate();
@@ -230,14 +233,21 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
                 <h2 id="soon-title" className="font-title text-title-lg text-on-surface">
                   Bientôt
                 </h2>
-                {later.map((day) => (
-                  <div key={day.key} className="flex flex-col gap-gutter-md">
-                    <h3 className="font-label text-label-md text-on-surface-variant">{day.label}</h3>
-                    {day.items.map((e) => (
-                      <EventCard key={e.id} event={e} from={loc.coords} onOpen={onOpenEvent} headingLevel={4} />
-                    ))}
-                  </div>
-                ))}
+                {later.map((day, d) => {
+                  // Position of this day's first card in the whole « Bientôt » list (ads count across days).
+                  const start = later.slice(0, d).reduce((n, g) => n + g.items.length, 0);
+                  return (
+                    <div key={day.key} className="flex flex-col gap-gutter-md">
+                      <h3 className="font-label text-label-md text-on-surface-variant">{day.label}</h3>
+                      {day.items.map((e, i) => (
+                        <Fragment key={e.id}>
+                          <EventCard event={e} from={loc.coords} onOpen={onOpenEvent} headingLevel={4} />
+                          {adAfter(start + i, laterCount) && <AdSlot slot={`accueil-${(start + i + 1) / AD_EVERY}`} />}
+                        </Fragment>
+                      ))}
+                    </div>
+                  );
+                })}
               </section>
             )}
           </>
