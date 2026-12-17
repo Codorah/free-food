@@ -9,3 +9,5 @@ coverage/
 
 # Local SQLite database
 *.db
+
+.vercel
