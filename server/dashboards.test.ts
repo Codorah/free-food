@@ -169,3 +169,18 @@ test('signup as an event organizer creates the request automatically', async () 
   const plain = await (await send('POST', '/api/auth/signup', { phone: '95000011', password: 'motdepasse1', pseudo: 'Mangeur', real_name: 'M Réel' }, '', '10.1.0.2')).json();
   assert.equal(plain.account_type, 'user');
 });
+
+test('organizer: cancel one of my own events, never someone else’s', async () => {
+  const { id } = await (await send('POST', '/api/events', event('Annulé'), bob)).json();
+  await send('POST', `/api/events/${id}/join`, undefined, alice);
+  await send('POST', `/api/events/${id}/comments`, { content: 'On vient !' }, alice);
+  // Alice is not the host: the event "does not exist" for her.
+  assert.equal((await send('DELETE', `/api/organizer/events/${id}`, undefined, alice)).status, 404);
+  assert.equal((await send('GET', `/api/events/${id}`)).status, 200);
+  assert.equal((await send('DELETE', '/api/organizer/events/abc', undefined, bob)).status, 404);
+  assert.equal((await send('DELETE', `/api/organizer/events/${id}`)).status, 401);
+  assert.equal((await send('DELETE', `/api/organizer/events/${id}`, undefined, bob)).status, 200);
+  assert.equal((await send('GET', `/api/events/${id}`)).status, 404);
+  const me = await (await send('GET', '/api/organizer/me', undefined, bob)).json();
+  assert.equal(me.events.some((e: { id: number }) => e.id === id), false);
+});

@@ -1,5 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from 'react';
-import { Loader2, type LucideIcon } from 'lucide-react';
+import { ChevronRight, Loader2, type LucideIcon } from 'lucide-react';
 import { avatarStyle, displayName, initials } from '../lib/me';
 import { certaintyOf } from '../lib/events';
 
@@ -195,5 +195,55 @@ export function TopBar({ left, title, right }: { left?: ReactNode; title?: React
       <div className="flex-1 text-center font-title text-title-md text-on-surface truncate">{title}</div>
       <div className="w-11 shrink-0 flex justify-end">{right}</div>
     </header>
+  );
+}
+
+/* ---------- Menu rows ---------- */
+
+/** One line of a vertical menu: touch it to go into that part. */
+export function MenuRow({
+  icon: Icon,
+  label,
+  hint,
+  value,
+  badge,
+  onClick,
+  tone,
+}: {
+  icon: LucideIcon;
+  label: string;
+  hint?: string;
+  value?: string;
+  badge?: number;
+  onClick: () => void;
+  tone?: 'danger';
+}) {
+  return (
+    <button type="button" onClick={onClick} className="w-full flex items-center gap-gutter-md min-h-[60px] px-gutter-lg py-gutter-md hover:bg-surface-container-low active:bg-surface-container text-left">
+      <span className={cx('w-10 h-10 shrink-0 rounded-full flex items-center justify-center', tone === 'danger' ? 'bg-error/10 text-error' : 'bg-secondary-container text-on-secondary-container')}>
+        <Icon size={20} aria-hidden />
+      </span>
+      <span className="flex-1 min-w-0 flex flex-col">
+        <span className={cx('font-title text-title-md', tone === 'danger' ? 'text-error' : 'text-on-surface')}>{label}</span>
+        {hint && <span className="font-body text-body-sm text-on-surface-variant">{hint}</span>}
+      </span>
+      {value && <span className="shrink-0 font-label text-label-md text-on-surface-variant tabular-nums">{value}</span>}
+      {badge ? (
+        <span className="shrink-0 min-w-[24px] h-6 px-1.5 rounded-full bg-primary text-on-primary font-label text-label-sm flex items-center justify-center tabular-nums">
+          {badge > 99 ? '99+' : badge}
+          <span className="sr-only"> en attente</span>
+        </span>
+      ) : null}
+      {tone !== 'danger' && <ChevronRight size={20} className="shrink-0 text-on-surface-variant" aria-hidden />}
+    </button>
+  );
+}
+
+/** A white card holding menu rows, separated by thin lines. */
+export function Menu({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <div role={label ? "group" : undefined} aria-label={label} className="bg-surface-container-lowest rounded-xl border border-surface-container shadow-card overflow-hidden flex flex-col divide-y divide-surface-container">
+      {children}
+    </div>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  ArrowLeft,
   BadgeCheck,
   Ban,
   Briefcase,
@@ -21,8 +22,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
-import { PrimaryButton, cx } from '../components/ui';
+import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../components/ui';
 import { request } from '../lib/api';
+import { useSubPages } from '../lib/subPages';
 
 /* ---------- API ---------- */
 
@@ -179,7 +181,7 @@ function Overview({ go }: { go: (t: TabId) => void }) {
     { label: 'Messages communauté', value: data.chat_messages },
   ];
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-5 gap-gutter-md">
+    <div className="grid grid-cols-2 gap-gutter-md">
       {tiles.map((t) => (
         <button
           key={t.label}
@@ -369,7 +371,7 @@ function UsersTab() {
     <div className="flex flex-col gap-gutter-md">
       <SearchBox value={q} onChange={setQ} placeholder="Chercher un pseudo, un nom, un numéro…" />
       {list.length === 0 && <Empty text="Aucun compte." />}
-      <ul className="grid lg:grid-cols-2 gap-gutter-md">
+      <ul className="flex flex-col gap-gutter-md">
         {list.map((u) => (
           <li key={u.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
             <div className="flex flex-wrap items-center gap-gutter-sm">
@@ -420,62 +422,88 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
 
 type TabId = 'overview' | 'organizers' | 'boosts' | 'reports' | 'events' | 'users';
 
+const SECTIONS: Record<TabId, { label: string; icon: LucideIcon }> = {
+  overview: { label: 'Statistiques', icon: LayoutDashboard },
+  organizers: { label: 'Organisateurs', icon: Briefcase },
+  boosts: { label: 'Promotions et paiements', icon: Megaphone },
+  reports: { label: 'Signalements', icon: Flag },
+  events: { label: 'Événements', icon: CalendarDays },
+  users: { label: 'Utilisateurs', icon: Users },
+};
+
+/** Start page: one vertical menu. Touch a line to go into that part; back comes out. */
 function Dashboard({ email }: { email: string }) {
-  const [tab, setTab] = useState<TabId>('overview');
+  const { page, go, back } = useSubPages<TabId>('adminPage');
   const { data: stats } = useAdmin<Stats>('stats');
   const qc = useQueryClient();
-  const tabs: { id: TabId; label: string; icon: LucideIcon; badge?: number }[] = [
-    { id: 'overview', label: "Vue d'ensemble", icon: LayoutDashboard },
-    { id: 'organizers', label: 'Organisateurs', icon: Briefcase, badge: stats?.pending_organizers },
-    { id: 'boosts', label: 'Promotions', icon: Megaphone, badge: stats?.pending_boosts },
-    { id: 'reports', label: 'Signalements', icon: Flag, badge: stats?.reports },
-    { id: 'events', label: 'Événements', icon: CalendarDays },
-    { id: 'users', label: 'Utilisateurs', icon: Users },
-  ];
   const logout = async () => {
     await request('/api/admin/logout', json({})).catch(() => {});
     qc.clear();
     window.location.reload();
   };
-  const current = tabs.find((t) => t.id === tab)!;
+
+  if (page) {
+    const current = SECTIONS[page];
+    return (
+      <div className="min-h-[100dvh] bg-surface">
+        <div className="max-w-2xl mx-auto">
+          <TopBar left={<IconButton label="Retour au menu" icon={ArrowLeft} onClick={back} />} title={current.label} />
+          <main className="px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
+            <h1 className="sr-only">{current.label}</h1>
+            {page === 'overview' && <Overview go={go} />}
+            {page === 'organizers' && <Organizers />}
+            {page === 'boosts' && <Boosts />}
+            {page === 'reports' && <Reports />}
+            {page === 'events' && <Events />}
+            {page === 'users' && <UsersTab />}
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  const row = (id: TabId, hint: string, extra: { badge?: number; value?: string } = {}) => (
+    <MenuRow icon={SECTIONS[id].icon} label={SECTIONS[id].label} hint={hint} onClick={() => go(id)} {...extra} />
+  );
   return (
     <div className="min-h-[100dvh] bg-surface">
-      <header className="sticky top-0 z-10 bg-surface-container-lowest border-b border-surface-container">
-        <div className="max-w-6xl mx-auto px-page-margin h-16 flex items-center gap-gutter-md">
+      <div className="max-w-2xl mx-auto">
+        <header className="px-page-margin h-16 flex items-center gap-gutter-md">
           <div className="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
             <Utensils size={18} aria-hidden />
           </div>
-          <span className="font-headline text-headline-sm text-on-surface">Mivadounuu <span className="text-primary">Admin</span></span>
-          <span className="ml-auto hidden sm:inline font-body text-body-sm text-on-surface-variant">{email}</span>
-          <button type="button" onClick={() => void logout()} className="inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full border border-outline-variant font-label text-label-md">
+          <span className="font-headline text-headline-sm text-on-surface">
+            Mivadounuu <span className="text-primary">Admin</span>
+          </span>
+          <button type="button" onClick={() => void logout()} className="ml-auto inline-flex items-center gap-1.5 min-h-[44px] px-gutter-md rounded-full border border-outline-variant font-label text-label-md">
             <LogOut size={16} aria-hidden /> Déconnexion
           </button>
-        </div>
-        <nav aria-label="Sections" className="max-w-6xl mx-auto px-page-margin flex gap-gutter-xs overflow-x-auto no-scrollbar pb-gutter-sm">
-          {tabs.map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => setTab(t.id)}
-              aria-current={tab === t.id ? 'page' : undefined}
-              className={cx('shrink-0 inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full font-label text-label-md', tab === t.id ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:bg-surface-container-low')}
-            >
-              <t.icon size={16} aria-hidden />
-              {t.label}
-              {t.badge ? <span className={cx('min-w-[20px] h-5 px-1 rounded-full text-label-sm flex items-center justify-center', tab === t.id ? 'bg-on-primary text-primary' : 'bg-primary text-on-primary')}>{t.badge}</span> : null}
-            </button>
-          ))}
-        </nav>
-      </header>
-      <main className="max-w-6xl mx-auto px-page-margin py-gutter-xl flex flex-col gap-gutter-lg">
-        <h1 className="font-headline text-headline-lg-mobile text-on-surface">{current.label}</h1>
-        {tab === 'overview' && <Overview go={setTab} />}
-        {tab === 'organizers' && <Organizers />}
-        {tab === 'boosts' && <Boosts />}
-        {tab === 'reports' && <Reports />}
-        {tab === 'events' && <Events />}
-        {tab === 'users' && <UsersTab />}
-      </main>
+        </header>
+        <main className="px-page-margin pt-gutter-sm pb-gutter-xl flex flex-col gap-gutter-lg">
+          <div className="flex flex-col gap-gutter-xs">
+            <h1 className="font-headline text-headline-lg-mobile text-on-surface">Tableau de bord</h1>
+            <p className="font-body text-body-sm text-on-surface-variant break-all">{email}</p>
+          </div>
+
+          <section aria-labelledby="todo" className="flex flex-col gap-gutter-sm">
+            <h2 id="todo" className="font-label text-label-lg text-on-surface-variant uppercase tracking-wide">À traiter</h2>
+            <Menu>
+              {row('organizers', 'Demandes à valider ou refuser', { badge: stats?.pending_organizers })}
+              {row('boosts', 'Confirmer les paiements reçus', { badge: stats?.pending_boosts })}
+              {row('reports', 'Événements signalés par la communauté', { badge: stats?.reports })}
+            </Menu>
+          </section>
+
+          <section aria-labelledby="manage" className="flex flex-col gap-gutter-sm">
+            <h2 id="manage" className="font-label text-label-lg text-on-surface-variant uppercase tracking-wide">Gérer</h2>
+            <Menu>
+              {row('overview', stats ? `${stats.users} comptes · ${fcfa(stats.revenue)} encaissés` : 'Chiffres de l’app')}
+              {row('events', stats ? `${stats.upcoming_events} à venir · ${stats.featured_events} à la une` : 'Mettre à la une, supprimer', { value: stats ? String(stats.events) : undefined })}
+              {row('users', stats ? `+${stats.new_users_7d} cette semaine` : 'Vérifier, rendre organisateur', { value: stats ? String(stats.users) : undefined })}
+            </Menu>
+          </section>
+        </main>
+      </div>
     </div>
   );
 }

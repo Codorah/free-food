@@ -1,10 +1,11 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Bell, ChevronDown, Clock, Loader2, MapPin, MessageCircle, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
+import { Bell, Briefcase, ChevronDown, Clock, Loader2, MapPin, MessageCircle, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import AdSlot from '../components/AdSlot';
 import EventCard from '../components/EventCard';
 import { Chip, EmptyState, IconButton, PrimaryButton, SkeletonCard, Tag, cx } from '../components/ui';
 import { useEvents } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { lastSeenChatId, unreadCount, useChatMessages } from '../lib/chat';
 import { MY_ID } from '../lib/me';
 import {
@@ -121,7 +122,17 @@ function NowCard({ event, from, now, onOpen }: { event: EventSummary; from: Coor
   );
 }
 
-export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEvent, onShare, onOpenChat }: FeedProps & { onShare: () => void; onOpenChat: () => void }) {
+export default function HomeFeed({
+  filters,
+  setFilters,
+  onOpenFilters,
+  onOpenEvent,
+  onShare,
+  onOpenChat,
+  onOpenOrganizer,
+}: FeedProps & { onShare: () => void; onOpenChat: () => void; onOpenOrganizer: () => void }) {
+  const { user } = useAuth();
+  const isOrganizer = Boolean(user && (user.organizer || user.account_type === 'organizer'));
   const { data: events, isLoading, isError, refetch } = useEvents();
   const unread = useUnreadChat();
   const loc = useLocation();
@@ -185,6 +196,23 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
       </header>
 
       <div className="px-page-margin pb-gutter-xl flex flex-col gap-gutter-lg">
+        {isOrganizer && (
+          <section aria-label="Espace organisateur" className="flex items-center gap-gutter-sm rounded-xl p-gutter-sm pl-gutter-md bg-secondary-container">
+            <button type="button" onClick={onOpenOrganizer} className="flex-1 min-w-0 flex items-center gap-gutter-sm min-h-[48px] text-left">
+              <span className="w-10 h-10 shrink-0 rounded-full bg-surface-container-lowest text-primary flex items-center justify-center">
+                <Briefcase size={20} aria-hidden />
+              </span>
+              <span className="flex flex-col min-w-0">
+                <span className="font-title text-title-md text-on-secondary-container">Espace organisateur</span>
+                <span className="font-body text-body-sm text-on-secondary-container/80 truncate">Gérer mes événements</span>
+              </span>
+            </button>
+            <button type="button" onClick={onShare} className="shrink-0 inline-flex items-center gap-1.5 min-h-[44px] px-gutter-md rounded-full bg-primary text-on-primary font-label text-label-md active:scale-[0.97]">
+              <Plus size={18} aria-hidden /> Créer
+            </button>
+          </section>
+        )}
+
         <div className="flex items-baseline justify-between">
           <h1 className="font-headline text-headline-lg-mobile text-on-surface">À manger près de toi</h1>
           {!isLoading && !isError && (

@@ -16,6 +16,7 @@ import MapScreen from './screens/MapScreen';
 import Onboarding from './screens/Onboarding';
 import OrganizerSpace from './screens/OrganizerSpace';
 import Profile from './screens/Profile';
+import { stepsToLeave } from './lib/subPages';
 
 /** Screens shown on top of a tab. Mirrored in browser history so the phone's back button closes them. */
 type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' } | { kind: 'organizer' };
@@ -44,7 +45,8 @@ export default function App() {
   }, []);
 
   const close = useCallback(() => {
-    if (window.history.state?.midounu) window.history.back();
+    // Back past the screen's own sub-pages too (organizer space: menu → events → one event).
+    if (window.history.state?.midounu) window.history.go(-stepsToLeave());
     else {
       setOverlay(null);
       window.history.replaceState(null, '', '/');
@@ -114,7 +116,7 @@ export default function App() {
                 {overlay?.kind === 'detail' ? (
                   <EventDetail eventId={overlay.id} onBack={close} />
                 ) : tab === 'home' ? (
-                  <HomeFeed {...feedProps} onShare={() => goTab('create')} onOpenChat={() => open({ kind: 'chat' })} />
+                  <HomeFeed {...feedProps} onShare={() => goTab('create')} onOpenChat={() => open({ kind: 'chat' })} onOpenOrganizer={() => open({ kind: 'organizer' })} />
                 ) : tab === 'map' ? (
                   <MapScreen {...feedProps} />
                 ) : tab === 'create' ? (
@@ -139,6 +141,7 @@ export default function App() {
                     onOpenChat={() => open({ kind: 'chat' })}
                     onOpenOrganizer={() => open({ kind: 'organizer' })}
                     onOpenEvent={openEvent}
+                    onCreate={() => goTab('create')}
                     onSignup={() => openAuth('signup')}
                     onLogin={() => openAuth('login')}
                   />
@@ -165,7 +168,7 @@ export default function App() {
             )}
           </AnimatePresence>
           {overlay?.kind === 'chat' && <CommunityChat onBack={close} />}
-          {overlay?.kind === 'organizer' && user && <OrganizerSpace onBack={close} onOpenEvent={(id) => open({ kind: 'detail', id })} />}
+          {overlay?.kind === 'organizer' && user && <OrganizerSpace onBack={close} onCreate={() => goTab('create')} onOpenEvent={(id) => open({ kind: 'detail', id })} />}
 
           <AnimatePresence>
             {!onboarded && !shownAuth && <Onboarding key="onboarding" onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />}

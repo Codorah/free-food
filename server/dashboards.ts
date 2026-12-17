@@ -19,6 +19,14 @@ export function validateOrganizerRequest(b: Record<string, unknown>): { value: {
   return { value: { org_name, kind: text(b.kind ?? b.org_kind, 40), contact: text(b.contact, 60), message: text(b.message, 500) } };
 }
 
+/** Removes an event and everything attached to it. */
+async function deleteEvent(db: Db, id: number): Promise<void> {
+  await db.tx(async (t) => {
+    for (const table of ['participants', 'comments', 'reports', 'boosts']) await t.run(`DELETE FROM ${table} WHERE event_id = ?`, id);
+    await t.run('DELETE FROM events WHERE id = ?', id);
+  });
+}
+
 /* ---------- Organizer space (for signed-in users) ---------- */
 
 export function createOrganizerRouter(db: Db, requireUser: express.RequestHandler) {
@@ -56,6 +64,14 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
       banner_design_price: BANNER_DESIGN_PRICE,
       payment_number: process.env.PAYMENT_NUMBER || null,
     });
+  });
+
+  // The host cancels their own event. Someone else's event answers « introuvable », like a missing one.
+  router.delete('/events/:id', async (req, res) => {
+    const id = /^\d{1,9}$/.test(req.params.id) ? Number(req.params.id) : 0;
+    if (!id || !(await db.get('SELECT 1 AS x FROM events WHERE id = ? AND reporter_email = ?', id, req.userId))) return res.status(404).json({ error: 'Événement introuvable.' });
+    await deleteEvent(db, id);
+    res.json({ success: true });
   });
 
   router.post('/request', async (req, res) => {
@@ -223,11 +239,7 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
   });
 
   router.delete('/events/:id', async (req, res) => {
-    const id = Number(req.params.id);
-    await db.tx(async (t) => {
-      for (const table of ['participants', 'comments', 'reports', 'boosts']) await t.run(`DELETE FROM ${table} WHERE event_id = ?`, id);
-      await t.run('DELETE FROM events WHERE id = ?', id);
-    });
+    await deleteEvent(db, Number(req.params.id));
     res.json({ success: true });
   });
 

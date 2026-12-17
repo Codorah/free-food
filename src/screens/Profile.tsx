@@ -1,27 +1,12 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck, Briefcase, CalendarCheck, Clock, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Radar, ShieldAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, Briefcase, CalendarCheck, Clock, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Plus, Radar, ShieldAlert, UserPlus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
-import { Avatar, PrimaryButton } from '../components/ui';
+import { Avatar, Menu, MenuRow, PrimaryButton } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { areaName, formatWhen, isPastDay } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { MY_ID } from '../lib/me';
-
-function Row({ icon: Icon, label, value, onClick, tone }: { icon: LucideIcon; label: string; value?: string; onClick: () => void; tone?: 'danger' }) {
-  return (
-    <button type="button" onClick={onClick} className="w-full flex items-center justify-between min-h-[56px] px-gutter-lg py-gutter-md hover:bg-surface-container-low text-left">
-      <span className="flex items-center gap-gutter-md">
-        <Icon size={21} className={tone === 'danger' ? 'text-error' : 'text-primary'} aria-hidden />
-        <span className={tone === 'danger' ? 'font-title text-title-md text-error' : 'font-title text-title-md text-on-surface'}>{label}</span>
-      </span>
-      <span className="flex items-center gap-gutter-xs text-on-surface-variant">
-        {value && <span className="font-label text-label-md tabular-nums">{value}</span>}
-        {tone !== 'danger' && <ChevronRight size={20} aria-hidden />}
-      </span>
-    </button>
-  );
-}
 
 const inputCls =
   'w-full min-h-[44px] px-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
@@ -84,6 +69,7 @@ export default function Profile({
   onLogin,
   onOpenOrganizer,
   onOpenEvent,
+  onCreate,
 }: {
   onOpenHosting: () => void;
   onOpenGoing: () => void;
@@ -92,6 +78,7 @@ export default function Profile({
   onLogin: () => void;
   onOpenOrganizer: () => void;
   onOpenEvent: (id: number) => void;
+  onCreate: () => void;
 }) {
   const { data: events } = useEvents();
   const { user, logout } = useAuth();
@@ -111,6 +98,7 @@ export default function Profile({
   }, [events]);
 
   const soon = () => toast('Bientôt disponible 🔜');
+  const isOrganizer = Boolean(user && (user.organizer || user.account_type === 'organizer'));
   const place = loc.isReal ? areaName(loc.coords) : 'Lomé, Togo';
 
   return (
@@ -195,6 +183,28 @@ export default function Profile({
           </section>
         )}
 
+        {isOrganizer && (
+          <section aria-labelledby="org-card" className="rounded-xl p-gutter-lg flex flex-col gap-gutter-md bg-gradient-to-br from-primary-container to-secondary-container">
+            <div className="flex items-center gap-gutter-md">
+              <span className="w-11 h-11 shrink-0 rounded-full bg-surface-container-lowest text-primary flex items-center justify-center">
+                <Briefcase size={22} aria-hidden />
+              </span>
+              <div className="flex flex-col min-w-0">
+                <h2 id="org-card" className="font-headline text-headline-sm text-on-surface">Espace organisateur</h2>
+                <span className="font-body text-body-sm text-on-surface-variant">{user.organizer ? 'Organisateur vérifié' : 'Validation en cours par l’équipe'}</span>
+              </div>
+            </div>
+            <div className="flex flex-col gap-gutter-sm">
+              <PrimaryButton icon={Plus} onClick={onCreate}>
+                Créer un événement
+              </PrimaryButton>
+              <PrimaryButton variant="outline" icon={Briefcase} onClick={onOpenOrganizer}>
+                Ouvrir mon espace
+              </PrimaryButton>
+            </div>
+          </section>
+        )}
+
         {user && (
           <section className="flex flex-col gap-gutter-md">
             <h2 className="font-headline text-headline-sm text-on-surface">Mes prochaines sorties</h2>
@@ -219,22 +229,15 @@ export default function Profile({
           </section>
         )}
 
-        <section className="bg-surface-container-lowest rounded-xl border border-surface-container shadow-card overflow-hidden flex flex-col divide-y divide-surface-container">
-          {user && (
-            <Row
-              icon={Briefcase}
-              label={user.organizer ? 'Espace organisateur' : user.account_type === 'organizer' ? 'Espace organisateur' : 'Devenir organisateur'}
-              value={user.organizer ? 'Vérifié' : user.account_type === 'organizer' ? 'En attente' : undefined}
-              onClick={onOpenOrganizer}
-            />
-          )}
-          {user && !user.verified && <Row icon={BadgeCheck} label="Vérifier mon identité" value="Pièce + selfie" onClick={soon} />}
-          {user && <Row icon={CalendarCheck} label="Mes événements partagés" value={String(stats.shared)} onClick={onOpenHosting} />}
-          <Row icon={MessagesSquare} label="Discussion de la communauté" onClick={onOpenChat} />
-          <Row icon={Radar} label="Rayon d'alerte" value="5 km" onClick={soon} />
-          <Row icon={Languages} label="Langue" value="Français" onClick={soon} />
-          {user && <Row icon={LogOut} label="Se déconnecter" tone="danger" onClick={() => void logout().catch(() => toast.error('Déconnexion impossible, réessaie.'))} />}
-        </section>
+        <Menu>
+          {user && !isOrganizer && <MenuRow icon={Briefcase} label="Devenir organisateur" hint="Badge vérifié, statistiques, promotion" onClick={onOpenOrganizer} />}
+          {user && !user.verified && <MenuRow icon={BadgeCheck} label="Vérifier mon identité" hint="Pièce d'identité + selfie" onClick={soon} />}
+          {user && <MenuRow icon={CalendarCheck} label="Mes événements partagés" value={String(stats.shared)} onClick={onOpenHosting} />}
+          <MenuRow icon={MessagesSquare} label="Discussion de la communauté" onClick={onOpenChat} />
+          <MenuRow icon={Radar} label="Rayon d'alerte" value="5 km" onClick={soon} />
+          <MenuRow icon={Languages} label="Langue" value="Français" onClick={soon} />
+          {user && <MenuRow icon={LogOut} label="Se déconnecter" tone="danger" onClick={() => void logout().catch(() => toast.error('Déconnexion impossible, réessaie.'))} />}
+        </Menu>
       </div>
     </div>
   );
