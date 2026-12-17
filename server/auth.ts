@@ -1,4 +1,5 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { promisify } from 'node:util';
 import type Database from 'better-sqlite3';
 import express from 'express';
 
@@ -31,10 +32,15 @@ export interface SignupInput {
   pseudo: string;
   /** Required, but private: never shown to other people. */
   realName: string;
-  deviceId: string | null;
 }
 
-const DEVICE_ID_RE = /^u_[a-z0-9]{6,24}$/;
+/** Passwords anyone would try first. */
+const COMMON_PASSWORDS = new Set(['12345678', '123456789', '1234567890', '87654321', '12341234', '11223344', 'password', 'password1', 'motdepasse', 'azertyuiop', 'qwertyuiop', 'azerty123', 'iloveyou', 'togo2026', 'lome2026']);
+
+export function isWeakPassword(password: string): boolean {
+  const p = password.toLowerCase();
+  return COMMON_PASSWORDS.has(p) || /^(.)\1+$/.test(p) || '01234567890123456789'.includes(p) || '98765432109876543210'.includes(p);
+}
 
 export function validateSignup(body: unknown): { ok: true; value: SignupInput } | { ok: false; error: string } {
   if (!body || typeof body !== 'object') return { ok: false, error: 'Requête invalide.' };
@@ -44,33 +50,39 @@ export function validateSignup(body: unknown): { ok: true; value: SignupInput } 
   const password = typeof b.password === 'string' ? b.password : '';
   if (password.length < 8) return { ok: false, error: 'Le mot de passe doit faire au moins 8 caractères.' };
   if (password.length > 200) return { ok: false, error: 'Mot de passe trop long.' };
+  if (isWeakPassword(password)) return { ok: false, error: 'Ce mot de passe est trop facile à deviner, choisis-en un autre.' };
   const pseudo = typeof b.pseudo === 'string' ? b.pseudo.trim() : '';
   if (pseudo.length < 2 || pseudo.length > 30) return { ok: false, error: 'Ton pseudo doit faire entre 2 et 30 caractères.' };
   const realName = typeof b.real_name === 'string' ? b.real_name.trim() : '';
   if (realName.length < 2) return { ok: false, error: 'Ton nom réel est obligatoire (il ne sera pas visible par les autres).' };
   if (realName.length > 60) return { ok: false, error: 'Le nom réel doit faire 60 caractères maximum.' };
-  const deviceId = typeof b.device_id === 'string' && DEVICE_ID_RE.test(b.device_id) ? b.device_id : null;
-  return { ok: true, value: { phone, password, pseudo, realName, deviceId } };
+  return { ok: true, value: { phone, password, pseudo, realName } };
 }
 
 /* ---------- Passwords ---------- */
 
 const KEY_LEN = 64;
 
-export function hashPassword(password: string): string {
+const scrypt = promisify(scryptCb) as (password: string, salt: Buffer, keylen: number) => Promise<Buffer>;
+
+/** Async so a login never blocks other requests while hashing. */
+export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);
-  const hash = scryptSync(password, salt, KEY_LEN);
+  const hash = await scrypt(password, salt, KEY_LEN);
   return `scrypt$${salt.toString('hex')}$${hash.toString('hex')}`;
 }
 
-export function verifyPassword(password: string, stored: string): boolean {
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
   const [scheme, saltHex, hashHex] = String(stored).split('$');
   if (scheme !== 'scrypt' || !saltHex || !hashHex || !/^[0-9a-f]+$/.test(saltHex + hashHex)) return false;
   const expected = Buffer.from(hashHex, 'hex');
   if (expected.length !== KEY_LEN) return false;
-  const actual = scryptSync(password, Buffer.from(saltHex, 'hex'), KEY_LEN);
+  const actual = await scrypt(password, Buffer.from(saltHex, 'hex'), KEY_LEN);
   return timingSafeEqual(actual, expected);
 }
+
+/** Hash checked against unknown numbers, so a wrong number takes as long as a wrong password. */
+const DUMMY_HASH = `scrypt$${'0'.repeat(32)}$${'0'.repeat(KEY_LEN * 2)}`;
 
 /* ---------- Sessions & routes ---------- */
 
@@ -95,6 +107,9 @@ export const SESSION_COOKIE = 'mvd_session';
 const SESSION_DAYS = 30;
 const MAX_FAILS = 5;
 const FAIL_WINDOW_MS = 15 * 60 * 1000;
+const MAX_FAILS_PER_IP = 20;
+const MAX_SIGNUPS_PER_IP = 10;
+const SIGNUP_WINDOW_MS = 60 * 60 * 1000;
 const BAD_LOGIN = 'Numéro ou mot de passe incorrect';
 const TOO_MANY = "Trop d'essais, réessaie dans quelques minutes.";
 export const NEED_ACCOUNT = 'Connecte-toi pour continuer.';
@@ -105,7 +120,13 @@ const toPublic = (u: UserRow): PublicUser => ({ id: u.id, phone: u.phone, pseudo
 function readCookie(header: string | undefined, name: string): string | null {
   for (const part of (header ?? '').split(';')) {
     const i = part.indexOf('=');
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      try {
+        return decodeURIComponent(part.slice(i + 1).trim());
+      } catch {
+        return null; // garbled cookie: treat as signed out
+      }
+    }
   }
   return null;
 }
@@ -141,9 +162,13 @@ export function createAuth(db: Database.Database) {
   const deleteSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
   const purgeSessions = db.prepare('DELETE FROM sessions WHERE expires_at <= ?');
 
-  /** Failed login timestamps per normalised phone number. */
-  const fails = new Map<string, number[]>();
-  const recentFails = (phone: string, now: number) => (fails.get(phone) ?? []).filter((t) => now - t < FAIL_WINDOW_MS);
+  /** Recent attempts per key (a phone number or an address), forgotten once old. */
+  const buckets = new Map<string, number[]>();
+  const recent = (key: string, windowMs: number, now: number) => (buckets.get(key) ?? []).filter((t) => now - t < windowMs);
+  const hit = (key: string, windowMs: number, now: number) => {
+    buckets.set(key, [...recent(key, windowMs, now), now]);
+    if (buckets.size > 20_000) for (const [k, v] of buckets) if (now - v[v.length - 1] > SIGNUP_WINDOW_MS) buckets.delete(k);
+  };
 
   const openSession = (res: express.Response, userId: string) => {
     const token = randomBytes(32).toString('base64url');
@@ -167,31 +192,41 @@ export function createAuth(db: Database.Database) {
 
   const router = express.Router();
 
-  router.post('/signup', (req, res) => {
+  router.post('/signup', async (req, res) => {
+    const now = Date.now();
+    const ipKey = `signup:${req.ip}`;
+    if (recent(ipKey, SIGNUP_WINDOW_MS, now).length >= MAX_SIGNUPS_PER_IP) return res.status(429).json({ error: TOO_MANY });
     const check = validateSignup(req.body);
     if ('error' in check) return res.status(400).json({ error: check.error });
-    const { phone, password, pseudo, realName, deviceId } = check.value;
+    const { phone, password, pseudo, realName } = check.value;
     if (byPhone.get(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
-    // Reuse this phone's anonymous id so its history (events, "J'y vais", comments) follows the account.
-    const id = deviceId && !byId.get(deviceId) ? deviceId : `u_${randomBytes(9).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '0').slice(0, 12)}`;
-    insertUser.run(id, phone, hashPassword(password), pseudo, realName);
+    hit(ipKey, SIGNUP_WINDOW_MS, now);
+    // Always a fresh id chosen by the server: an id sent by a client could be someone else's.
+    const id = `u_${randomBytes(9).toString('base64url').toLowerCase().replace(/[^a-z0-9]/g, '0').slice(0, 12)}`;
+    const hash = await hashPassword(password);
+    if (byPhone.get(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
+    insertUser.run(id, phone, hash, pseudo, realName);
     openSession(res, id);
     res.status(201).json(toPublic(byId.get(id) as UserRow));
   });
 
-  router.post('/login', (req, res) => {
+  router.post('/login', async (req, res) => {
     const phone = normalizePhone(typeof req.body?.phone === 'string' ? req.body.phone : '');
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const now = Date.now();
-    const key = phone ?? 'invalid';
-    const recent = recentFails(key, now);
-    if (recent.length >= MAX_FAILS) return res.status(429).json({ error: TOO_MANY });
+    const phoneKey = `login:${phone ?? 'invalid'}`;
+    const ipKey = `login-ip:${req.ip}`;
+    if (recent(phoneKey, FAIL_WINDOW_MS, now).length >= MAX_FAILS || recent(ipKey, FAIL_WINDOW_MS, now).length >= MAX_FAILS_PER_IP) {
+      return res.status(429).json({ error: TOO_MANY });
+    }
     const user = phone ? (byPhone.get(phone) as UserRow | undefined) : undefined;
-    if (!user || !verifyPassword(password, user.password_hash)) {
-      fails.set(key, [...recent, now]);
+    const ok = await verifyPassword(password, user?.password_hash ?? DUMMY_HASH);
+    if (!user || !ok) {
+      hit(phoneKey, FAIL_WINDOW_MS, now);
+      hit(ipKey, FAIL_WINDOW_MS, now);
       return res.status(401).json({ error: BAD_LOGIN });
     }
-    fails.delete(key);
+    buckets.delete(phoneKey);
     purgeSessions.run(now);
     openSession(res, user.id);
     res.json(toPublic(user));

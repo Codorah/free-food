@@ -74,7 +74,8 @@ export default function AuthScreen({
     try {
       if (isSignup) await signup({ phone, password, pseudo, realName });
       else await login(phone, password);
-      // Success reloads the page (see AuthProvider).
+      // Usually the page reloads (see AuthProvider). Re-login after an expired session doesn't: just close.
+      onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Ça n’a pas marché, réessaie.');
       setBusy(false);

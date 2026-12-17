@@ -32,7 +32,6 @@ test('validateSignup : règles des champs', () => {
     assert.equal(ok.value.phone, '+22890123456');
     assert.equal(ok.value.pseudo, 'Kossi');
     assert.equal(ok.value.realName, 'Kossi Mensah');
-    assert.equal(ok.value.deviceId, null);
   }
 
   // Le nom réel est obligatoire (il reste privé, voir les routes).
@@ -42,20 +41,21 @@ test('validateSignup : règles des champs', () => {
   const { real_name: _omit, ...withoutName } = base;
   assert.equal(validateSignup(withoutName).ok, false);
 
+  // Un identifiant envoyé par le client n'est jamais repris (il pourrait être celui de quelqu'un d'autre).
   const withDevice = validateSignup({ ...base, device_id: 'u_abc123' });
-  assert.equal(withDevice.ok && withDevice.value.deviceId, 'u_abc123');
+  assert.equal(withDevice.ok && 'deviceId' in withDevice.value, false);
 
   assert.equal(validateSignup(null).ok, false);
   assert.equal(validateSignup({ ...base, real_name: 'x'.repeat(61) }).ok, false);
 });
 
-test('hashPassword / verifyPassword', () => {
-  const a = hashPassword('motdepasse1');
-  const b = hashPassword('motdepasse1');
+test('hashPassword / verifyPassword', async () => {
+  const a = await hashPassword('motdepasse1');
+  const b = await hashPassword('motdepasse1');
   assert.notEqual(a, b);
   assert.ok(a.startsWith('scrypt$'));
-  assert.equal(verifyPassword('motdepasse1', a), true);
-  assert.equal(verifyPassword('autrechose', a), false);
-  assert.equal(verifyPassword('motdepasse1', 'nimportequoi'), false);
-  assert.equal(verifyPassword('motdepasse1', 'scrypt$zz$zz'), false);
+  assert.equal(await verifyPassword('motdepasse1', a), true);
+  assert.equal(await verifyPassword('autrechose', a), false);
+  assert.equal(await verifyPassword('motdepasse1', 'nimportequoi'), false);
+  assert.equal(await verifyPassword('motdepasse1', 'scrypt$zz$zz'), false);
 });

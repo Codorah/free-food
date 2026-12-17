@@ -17,7 +17,8 @@ export async function request<T>(url: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
     const message = body.error || `Erreur ${res.status}`;
-    if (res.status === 401 && init?.method && init.method !== 'GET') onUnauthorized?.(message);
+    // A refused write means the session is missing or expired. (A wrong password on /api/auth is not that.)
+    if (res.status === 401 && init?.method && init.method !== 'GET' && !url.startsWith('/api/auth/')) onUnauthorized?.(message);
     throw new Error(message);
   }
   return res.json() as Promise<T>;

@@ -41,12 +41,10 @@ test('inscription : cookie de session sécurisé et /me', async () => {
   assert.equal('password_hash' in me, false);
 });
 
-test("inscription : reprend l'identifiant du téléphone s'il est libre, jamais celui d'un autre", async () => {
+test("inscription : l'identifiant est toujours choisi par le serveur, jamais repris d'un autre", async () => {
   const a = await (await post('/api/auth/signup', { phone: '90000002', password: 'motdepasse1', pseudo: 'Ama', real_name: 'Nom Réel', device_id: 'u_abc123' })).json();
-  assert.equal(a.id, 'u_abc123');
-  const b = await (await post('/api/auth/signup', { phone: '90000003', password: 'motdepasse1', pseudo: 'Yao', real_name: 'Nom Réel', device_id: 'u_abc123' })).json();
-  assert.notEqual(b.id, 'u_abc123');
-  assert.match(b.id, /^u_[a-z0-9]{12}$/);
+  assert.notEqual(a.id, 'u_abc123');
+  assert.match(a.id, /^u_[a-z0-9]{12}$/);
 });
 
 test('inscription : même numéro écrit autrement → 409', async () => {

@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { LocationPickerMap } from '../components/AppMap';
 import { Chip, PrimaryButton, cx } from '../components/ui';
-import { useCreateEvent } from '../lib/api';
+import { NEED_ACCOUNT, useCreateEvent } from '../lib/api';
 import { CATEGORIES, CERTAINTY, formatWhen, type CategoryId, type Certainty, type Coords } from '../lib/events';
 import { useLocation } from '../lib/location';
 
@@ -135,7 +135,8 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
           toast.success('Événement publié\u00A0! Merci pour la communauté 🙌');
           onCreated(Number(id));
         },
-        onError: () => toast.error('La publication a échoué. Vérifie ta connexion et réessaie.'),
+        // No account / expired session: the login screen is already open, the draft stays here.
+        onError: (err) => err.message !== NEED_ACCOUNT && toast.error(err.message && err.message !== 'Failed to fetch' ? err.message : 'La publication a échoué. Vérifie ta connexion et réessaie.'),
       },
     );
   };

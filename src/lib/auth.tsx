@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Utensils } from 'lucide-react';
 import { request, setUnauthorizedHandler } from './api';
-import { DEVICE_ID, setSessionUser } from './me';
+import { setSessionUser } from './me';
 
 export interface PublicUser {
   id: string;
@@ -42,6 +42,38 @@ const post = (body: unknown, method = 'POST'): RequestInit => ({
 /** Signing in or out changes who "me" is everywhere: start again from a clean page. */
 const restart = () => window.location.reload();
 
+/**
+ * Last known account on this phone, so a slow or missing network at startup
+ * doesn't turn a signed-in person into a visitor. Only id and pseudo: the
+ * private details are fetched again from the server.
+ */
+const CACHE_KEY = 'midounu:me';
+const readCache = (): PublicUser | null => {
+  try {
+    const c = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null');
+    return c && typeof c.id === 'string' ? { id: c.id, pseudo: String(c.pseudo ?? ''), phone: '', real_name: null, verified: Boolean(c.verified) } : null;
+  } catch {
+    return null;
+  }
+};
+const writeCache = (u: PublicUser | null) => {
+  if (u) localStorage.setItem(CACHE_KEY, JSON.stringify({ id: u.id, pseudo: u.pseudo, verified: u.verified }));
+  else localStorage.removeItem(CACHE_KEY);
+};
+
+/** Asks the server who is signed in. `undefined` = could not reach it. */
+async function fetchMe(timeoutMs = 5000): Promise<PublicUser | null | undefined> {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await request<PublicUser | null>('/api/auth/me', { signal: ctrl.signal });
+  } catch {
+    return undefined;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   // undefined = still asking the server; the app waits so MY_ID is right on first render.
   const [user, setUser] = useState<PublicUser | null | undefined>(undefined);
@@ -49,13 +81,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    request<PublicUser | null>('/api/auth/me')
-      .catch(() => null) // offline or server down: browse as a visitor
-      .then((me) => {
-        if (!alive) return;
-        setSessionUser(me?.id ?? null);
-        setUser(me);
-      });
+    void fetchMe().then((me) => {
+      if (!alive) return;
+      // Server unreachable: keep the last known account instead of becoming a visitor.
+      const who = me === undefined ? readCache() : me;
+      if (me !== undefined) writeCache(me);
+      setSessionUser(who?.id ?? null);
+      setUser(who);
+    });
     return () => {
       alive = false;
     };
@@ -76,19 +109,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       askAccount,
       closePrompt,
       signup: async ({ phone, password, pseudo, realName }) => {
-        await request('/api/auth/signup', post({ phone, password, pseudo, real_name: realName, device_id: DEVICE_ID }));
+        writeCache(await request<PublicUser>('/api/auth/signup', post({ phone, password, pseudo, real_name: realName })));
         restart();
       },
       login: async (phone, password) => {
-        await request('/api/auth/login', post({ phone, password }));
+        const me = await request<PublicUser>('/api/auth/login', post({ phone, password }));
+        writeCache(me);
+        // Same account whose session had expired: carry on where they were (drafts, typed comment).
+        if (user && me.id === user.id) {
+          setUser(me);
+          setPrompt(null);
+          return;
+        }
         restart();
       },
       logout: async () => {
         await request('/api/auth/logout', post({}));
+        writeCache(null);
         restart();
       },
       updateProfile: async (p) => {
-        setUser(await request<PublicUser>('/api/auth/me', post(p, 'PATCH')));
+        const me = await request<PublicUser>('/api/auth/me', post(p, 'PATCH'));
+        writeCache(me);
+        setUser(me);
       },
     }),
     [user, prompt, askAccount, closePrompt],
