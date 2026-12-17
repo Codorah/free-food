@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Toaster } from 'react-hot-toast';
 import BottomNav, { type Tab } from './components/BottomNav';
+import { useAuth } from './lib/auth';
 import { DEFAULT_FILTERS, type Filters } from './lib/events';
 import Agenda from './screens/Agenda';
+import AuthScreen from './screens/AuthScreen';
 import CommunityChat from './screens/CommunityChat';
 import CreateEvent from './screens/CreateEvent';
 import EventDetail from './screens/EventDetail';
@@ -29,7 +31,10 @@ export default function App() {
   const [overlay, setOverlay] = useState<Overlay | null>(null);
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
   const [agendaTab, setAgendaTab] = useState<'going' | 'hosting'>('going');
-  const [onboarded, setOnboarded] = useState(() => localStorage.getItem(ONBOARDED_KEY) === '1' || readDeepLink() != null);
+  const { user, prompt, askAccount, closePrompt } = useAuth();
+  // Visitors who arrive from a shared link go straight to the event, without the welcome.
+  const [onboarded, setOnboarded] = useState(() => user != null || localStorage.getItem(ONBOARDED_KEY) === '1' || readDeepLink() != null);
+  const [authMode, setAuthMode] = useState<'signup' | 'login' | null>(null);
 
   const open = useCallback((next: Overlay) => {
     window.history.pushState({ midounu: next }, '', next.kind === 'detail' ? `/?event=${next.id}` : window.location.pathname + window.location.search);
@@ -55,16 +60,30 @@ export default function App() {
   }, [open]);
 
   const goTab = (next: Tab) => {
+    if (next === 'create' && !user) return askAccount('Crée ton compte pour partager un repas.');
     if (overlay) close();
     if (next === 'agenda') setAgendaTab('going');
     setTab(next);
   };
 
-  const finishOnboarding = (next: Tab) => {
+  const markOnboarded = () => {
     localStorage.setItem(ONBOARDED_KEY, '1');
     setOnboarded(true);
-    setTab(next);
   };
+
+  const openAuth = (mode: 'signup' | 'login') => {
+    markOnboarded();
+    setAuthMode(mode);
+  };
+
+  const closeAuth = () => {
+    markOnboarded();
+    setAuthMode(null);
+    closePrompt();
+  };
+
+  // An action that needs an account (prompt) opens sign-up; with an expired session, log in again.
+  const shownAuth = authMode ?? (prompt ? (user ? 'login' : 'signup') : null);
 
   const openEvent = (id: number) => open({ kind: 'detail', id });
   const feedProps = { filters, setFilters, onOpenFilters: () => open({ kind: 'filters' }), onOpenEvent: openEvent };
@@ -113,6 +132,8 @@ export default function App() {
                       setTab('agenda');
                     }}
                     onOpenChat={() => open({ kind: 'chat' })}
+                    onSignup={() => openAuth('signup')}
+                    onLogin={() => openAuth('login')}
                   />
                 )}
               </motion.div>
@@ -137,9 +158,11 @@ export default function App() {
           {overlay?.kind === 'chat' && <CommunityChat onBack={close} />}
 
           <AnimatePresence>
-            {!onboarded && (
-              <Onboarding key="onboarding" onDone={finishOnboarding} />
-            )}
+            {!onboarded && !shownAuth && <Onboarding key="onboarding" onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />}
+          </AnimatePresence>
+
+          <AnimatePresence>
+            {shownAuth && <AuthScreen key="auth" mode={shownAuth} reason={prompt} onModeChange={setAuthMode} onClose={closeAuth} />}
           </AnimatePresence>
 
           <Toaster

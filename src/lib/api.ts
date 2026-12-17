@@ -2,6 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { EventDetail, EventSummary } from './events';
 import { MY_ID } from './me';
 
+/** Message the server sends with a 401 (see server/auth.ts). */
+export const NEED_ACCOUNT = 'Connecte-toi pour continuer.';
+
 let onUnauthorized: ((message: string) => void) | null = null;
 
 /** Called when a write is refused because the session is missing or expired. */

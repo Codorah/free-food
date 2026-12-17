@@ -1,5 +1,3 @@
-import { useCallback, useState } from 'react';
-
 /**
  * Who "me" is. Every phone keeps an anonymous id (DEVICE_ID). Once signed in,
  * MY_ID becomes the account id (see AuthProvider, which sets it before the app
@@ -7,7 +5,6 @@ import { useCallback, useState } from 'react';
  * ("Toi", "Tu y vas") and for reads.
  */
 const ID_KEY = 'midounu:id';
-const NAME_KEY = 'midounu:name';
 
 function readId(): string {
   let id = localStorage.getItem(ID_KEY);
@@ -25,16 +22,6 @@ export let MY_ID = DEVICE_ID;
 
 export function setSessionUser(id: string | null): void {
   MY_ID = id ?? DEVICE_ID;
-}
-
-export function useMyName() {
-  const [name, setNameState] = useState(() => localStorage.getItem(NAME_KEY) ?? '');
-  const setName = useCallback((next: string) => {
-    const clean = next.trim().slice(0, 30);
-    localStorage.setItem(NAME_KEY, clean);
-    setNameState(clean);
-  }, []);
-  return [name, setName] as const;
 }
 
 /** Human label for a participant/commenter id. */

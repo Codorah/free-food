@@ -8,6 +8,8 @@ import { Avatar, AvatarStack, CertaintyLabel, EmptyState, IconButton, PrimaryBut
 import { useAddComment, useEvent, useToggleGoing } from '../lib/api';
 import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, type EventDetail as Detail } from '../lib/events';
 import { useLocation } from '../lib/location';
+import { NEED_ACCOUNT } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { MY_ID, displayName } from '../lib/me';
 
 /** SQLite CURRENT_TIMESTAMP is UTC without a zone marker. */
@@ -23,6 +25,7 @@ function shareText(e: Detail) {
 
 export default function EventDetail({ eventId, onBack }: { eventId: number; onBack: () => void }) {
   const { data: event, isLoading, isError } = useEvent(eventId);
+  const { user, askAccount } = useAuth();
   const toggleGoing = useToggleGoing(eventId);
   const addComment = useAddComment(eventId);
   const loc = useLocation();
@@ -53,6 +56,7 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
 
   const cat = categoryOf(event.type);
   const ids = event.participants.map((p) => p.user_email);
+  const names = Object.fromEntries(event.participants.map((p) => [p.user_email, p.user_name]));
   const isGoing = ids.includes(MY_ID);
   const count = ids.length;
   const others = ids.filter((id) => id !== MY_ID);
@@ -61,11 +65,14 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
   const past = isPastDay(event);
   const isHost = event.reporter_email === MY_ID;
 
-  const onToggle = () =>
+  const onToggle = () => {
+    if (!user) return askAccount('Crée ton compte pour dire que tu y vas.');
     toggleGoing.mutate(!isGoing, {
       onSuccess: () => toast.success(isGoing ? 'Ok, tu ne viens plus.' : 'Super, tu y vas ! 🎉'),
-      onError: () => toast.error("Ça n'a pas marché, réessaie."),
+      // A 401 already opens the login screen (see AuthProvider): no extra toast.
+      onError: (err) => err.message !== NEED_ACCOUNT && toast.error("Ça n'a pas marché, réessaie."),
     });
+  };
 
   const share = async () => {
     const { url, text } = shareText(event);
@@ -83,7 +90,11 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
     e.preventDefault();
     const content = comment.trim();
     if (!content) return;
-    addComment.mutate(content, { onSuccess: () => setComment(''), onError: () => toast.error("Le message n'est pas parti, réessaie.") });
+    if (!user) return askAccount('Crée ton compte pour commenter.');
+    addComment.mutate(content, {
+      onSuccess: () => setComment(''),
+      onError: (err) => err.message !== NEED_ACCOUNT && toast.error("Le message n'est pas parti, réessaie."),
+    });
   };
 
   const whoText =
@@ -186,7 +197,7 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
             <span className="font-label text-label-md text-primary tabular-nums">{count > 0 ? `${count} ${count > 1 ? 'vont' : 'va'} y aller` : ''}</span>
           </div>
           <div className="bg-surface-container-lowest rounded-xl p-gutter-md border border-surface-container flex items-center gap-gutter-md">
-            {count > 0 ? <AvatarStack ids={isGoing ? [MY_ID, ...others] : ids} size={40} max={4} /> : <Users size={24} className="text-primary mx-gutter-sm" aria-hidden />}
+            {count > 0 ? <AvatarStack ids={isGoing ? [MY_ID, ...others] : ids} names={names} size={40} max={4} /> : <Users size={24} className="text-primary mx-gutter-sm" aria-hidden />}
             <span className="font-body text-body-md text-on-surface min-w-0">{whoText}</span>
           </div>
           {!past && (
@@ -223,11 +234,11 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
                 const host = c.user_email === event.reporter_email;
                 return (
                   <li key={c.id} className={cx('rounded-xl p-gutter-md border flex items-start gap-gutter-md', mine ? 'bg-surface-container-low border-surface-container-high' : 'bg-surface-container-lowest border-surface-container')}>
-                    <Avatar userId={c.user_email} size={36} />
+                    <Avatar userId={c.user_email} name={c.user_name} size={36} />
                     <div className="flex flex-col gap-gutter-xs min-w-0">
                       <div className="flex flex-wrap items-baseline gap-x-gutter-sm">
                         <span className="font-title text-title-md text-on-surface">
-                          {displayName(c.user_email)}
+                          {displayName(c.user_email, c.user_name)}
                           {host && <span className="text-primary"> · Organisateur</span>}
                         </span>
                         <span className="font-body text-body-sm text-on-surface-variant">{ago(c.created_at)}</span>

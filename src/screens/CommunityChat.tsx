@@ -5,11 +5,14 @@ import { fr } from 'date-fns/locale';
 import { ArrowLeft, MessagesSquare, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Avatar, IconButton, Spinner, TopBar, cx } from '../components/ui';
+import { NEED_ACCOUNT, request } from '../lib/api';
+import { useAuth } from '../lib/auth';
 import { MY_ID, displayName } from '../lib/me';
 
 interface ChatMessage {
   id: number;
   user_email: string;
+  user_name: string | null;
   content: string;
   created_at: string;
 }
@@ -18,6 +21,7 @@ const sqlDate = (s: string) => new Date(s.includes('T') ? s : `${s.replace(' ', 
 
 export default function CommunityChat({ onBack }: { onBack: () => void }) {
   const qc = useQueryClient();
+  const { user, askAccount } = useAuth();
   const [input, setInput] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
 
@@ -28,15 +32,13 @@ export default function CommunityChat({ onBack }: { onBack: () => void }) {
   });
 
   const send = useMutation({
-    mutationFn: async (content: string) => {
-      const res = await fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ user_email: MY_ID, content }) });
-      if (!res.ok) throw new Error();
-    },
+    mutationFn: (content: string) =>
+      request('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ content }) }),
     onSuccess: () => {
       setInput('');
       qc.invalidateQueries({ queryKey: ['chat'] });
     },
-    onError: () => toast.error("Le message n'est pas parti, réessaie."),
+    onError: (err) => err.message !== NEED_ACCOUNT && toast.error("Le message n'est pas parti, réessaie."),
   });
 
   useEffect(() => {
@@ -62,9 +64,9 @@ export default function CommunityChat({ onBack }: { onBack: () => void }) {
             const mine = m.user_email === MY_ID;
             return (
               <div key={m.id} className={cx('flex items-end gap-gutter-sm max-w-[85%]', mine ? 'ml-auto flex-row-reverse' : 'mr-auto')}>
-                {!mine && <Avatar userId={m.user_email} size={30} />}
+                {!mine && <Avatar userId={m.user_email} name={m.user_name} size={30} />}
                 <div className={cx('flex flex-col gap-1', mine ? 'items-end' : 'items-start')}>
-                  {!mine && <span className="font-label text-label-sm text-on-surface-variant px-1">{displayName(m.user_email)}</span>}
+                  {!mine && <span className="font-label text-label-sm text-on-surface-variant px-1">{displayName(m.user_email, m.user_name)}</span>}
                   <p
                     className={cx(
                       'px-gutter-lg py-gutter-md font-body text-body-md break-words',
@@ -85,7 +87,9 @@ export default function CommunityChat({ onBack }: { onBack: () => void }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          if (input.trim()) send.mutate(input.trim());
+          if (!input.trim()) return;
+          if (!user) return askAccount('Crée ton compte pour écrire à la communauté.');
+          send.mutate(input.trim());
         }}
         className="px-page-margin pt-gutter-md pb-[max(16px,env(safe-area-inset-bottom))] bg-surface-container-lowest border-t border-surface-container flex items-center gap-gutter-sm"
       >

@@ -1,0 +1,196 @@
+import { useState } from 'react';
+import { ArrowLeft, Eye, EyeOff, Info, LogIn, Utensils, UserPlus } from 'lucide-react';
+import { motion } from 'motion/react';
+import toast from 'react-hot-toast';
+import { PrimaryButton, cx } from '../components/ui';
+import { useAuth } from '../lib/auth';
+
+type Mode = 'signup' | 'login';
+
+const inputCls =
+  'w-full min-h-[48px] px-gutter-lg rounded-md bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
+
+function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <label className="flex flex-col gap-gutter-xs">
+      <span className="font-label text-label-md text-on-surface">{label}</span>
+      {children}
+      {hint && <span className="font-body text-body-sm text-on-surface-variant">{hint}</span>}
+    </label>
+  );
+}
+
+function PasswordInput({ value, onChange, autoComplete }: { value: string; onChange: (v: string) => void; autoComplete: string }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="relative flex items-center">
+      <input
+        type={shown ? 'text' : 'password'}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        autoComplete={autoComplete}
+        required
+        className={cx(inputCls, 'pr-14')}
+      />
+      <button
+        type="button"
+        onClick={() => setShown((s) => !s)}
+        aria-label={shown ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
+        aria-pressed={shown}
+        className="absolute right-1 w-11 h-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low"
+      >
+        {shown ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
+      </button>
+    </span>
+  );
+}
+
+/** Sign up / log in, full screen. `reason` explains why it opened (« Crée ton compte pour… »). */
+export default function AuthScreen({
+  mode,
+  reason,
+  onModeChange,
+  onClose,
+}: {
+  mode: Mode;
+  reason?: string | null;
+  onModeChange: (m: Mode) => void;
+  onClose: () => void;
+}) {
+  const { signup, login } = useAuth();
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [pseudo, setPseudo] = useState('');
+  const [realName, setRealName] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const isSignup = mode === 'signup';
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (isSignup && password.length < 8) return setError('Le mot de passe doit faire au moins 8 caractères.');
+    setBusy(true);
+    try {
+      if (isSignup) await signup({ phone, password, pseudo, realName });
+      else await login(phone, password);
+      // Success reloads the page (see AuthProvider).
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Ça n’a pas marché, réessaie.');
+      setBusy(false);
+    }
+  };
+
+  const switchTo = (m: Mode) => {
+    setError(null);
+    onModeChange(m);
+  };
+
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: 16 }}
+      transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }}
+      className="absolute inset-0 z-[60] bg-surface overflow-y-auto"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="auth-title"
+    >
+      <div className="min-h-full flex flex-col gap-gutter-lg px-page-margin py-gutter-lg">
+        <header className="flex items-center gap-gutter-sm min-h-[44px]">
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fermer"
+            className="w-11 h-11 -ml-gutter-sm rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-low"
+          >
+            <ArrowLeft size={22} aria-hidden />
+          </button>
+          <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center text-on-primary">
+            <Utensils size={16} aria-hidden />
+          </div>
+          <span className="font-headline text-headline-md text-on-surface">Mivadounuu</span>
+        </header>
+
+        <div className="flex flex-col gap-gutter-sm">
+          <h1 id="auth-title" className="font-display text-display-lg-mobile text-on-surface">
+            {isSignup ? 'Crée ton compte' : 'Content de te revoir'}
+          </h1>
+          <p className="font-body text-body-lg text-on-surface-variant">
+            {isSignup ? 'Pour partager des repas, dire que tu y vas et discuter avec la communauté.' : 'Connecte-toi avec ton numéro de téléphone.'}
+          </p>
+        </div>
+
+        {reason && (
+          <p className="flex items-start gap-gutter-sm p-gutter-md rounded-md bg-secondary-container text-on-secondary-container font-body text-body-md">
+            <Info size={18} className="shrink-0 mt-0.5" aria-hidden />
+            {reason}
+          </p>
+        )}
+
+        <form onSubmit={submit} className="flex flex-col gap-gutter-lg">
+          <Field label="Numéro de téléphone">
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="90 12 34 56"
+              required
+              className={inputCls}
+            />
+          </Field>
+          <Field label="Mot de passe" hint={isSignup ? '8 caractères minimum' : undefined}>
+            <PasswordInput value={password} onChange={setPassword} autoComplete={isSignup ? 'new-password' : 'current-password'} />
+          </Field>
+          {isSignup && (
+            <>
+              <Field label="Pseudo" hint="C'est le nom que les autres verront.">
+                <input value={pseudo} onChange={(e) => setPseudo(e.target.value)} autoComplete="nickname" maxLength={30} required placeholder="Ex. Kossi" className={inputCls} />
+              </Field>
+              <Field label="Nom réel" hint="Obligatoire, mais jamais visible par les autres.">
+                <input value={realName} onChange={(e) => setRealName(e.target.value)} autoComplete="name" maxLength={60} required placeholder="Ex. Kossi Mensah" className={inputCls} />
+              </Field>
+            </>
+          )}
+
+          {error && (
+            <p role="alert" className="font-body text-body-md text-error">
+              {error}
+            </p>
+          )}
+
+          <PrimaryButton type="submit" icon={isSignup ? UserPlus : LogIn} loading={busy} disabled={busy}>
+            {isSignup ? "S'inscrire" : 'Se connecter'}
+          </PrimaryButton>
+        </form>
+
+        <div className="flex flex-col items-center gap-gutter-sm">
+          {isSignup ? (
+            <button type="button" onClick={() => switchTo('login')} className="min-h-[44px] px-gutter-md font-label text-label-lg text-on-surface">
+              Déjà un compte ? <span className="text-primary">Se connecter</span>
+            </button>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => toast('Bientôt disponible : la réinitialisation par SMS arrive.')}
+                className="min-h-[44px] px-gutter-md font-label text-label-lg text-primary"
+              >
+                Mot de passe oublié ?
+              </button>
+              <button type="button" onClick={() => switchTo('signup')} className="min-h-[44px] px-gutter-md font-label text-label-lg text-on-surface">
+                Pas encore de compte ? <span className="text-primary">Créer un compte</span>
+              </button>
+            </>
+          )}
+          <button type="button" onClick={onClose} className="min-h-[44px] px-gutter-md font-label text-label-lg text-on-surface-variant underline underline-offset-4">
+            Plus tard, juste regarder
+          </button>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
