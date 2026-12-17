@@ -30,8 +30,11 @@ export interface SignupInput {
   phone: string;
   password: string;
   pseudo: string;
-  /** Required, but private: never shown to other people. */
+  /** Required, but private: never shown to other people. « Prénom Nom ». */
   realName: string;
+  /** As on the ID card, for identity checks later. Null for accounts made with a single « nom réel ». */
+  firstName: string | null;
+  lastName: string | null;
   /** What they come for: finding meals ('user') or organizing events ('organizer', validated later by the admin). */
   accountType: 'user' | 'organizer';
   organization: { org_name: string; kind: string } | null;
@@ -45,6 +48,17 @@ export function isWeakPassword(password: string): boolean {
   return COMMON_PASSWORDS.has(p) || /^(.)\1+$/.test(p) || '01234567890123456789'.includes(p) || '98765432109876543210'.includes(p);
 }
 
+/** Prénom + nom as on the ID card: both required, private. */
+export function validateNames(first: unknown, last: unknown): { firstName: string; lastName: string; realName: string } | { error: string } {
+  const clean = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
+  const firstName = clean(first);
+  const lastName = clean(last);
+  if (!firstName) return { error: 'Ton prénom est obligatoire (il ne sera pas visible par les autres).' };
+  if (!lastName) return { error: 'Ton nom est obligatoire, comme sur ta carte d’identité.' };
+  if (firstName.length > 40 || lastName.length > 40) return { error: 'Le prénom et le nom font 40 caractères maximum chacun.' };
+  return { firstName, lastName, realName: `${firstName} ${lastName}` };
+}
+
 export function validateSignup(body: unknown): { ok: true; value: SignupInput } | { ok: false; error: string } {
   if (!body || typeof body !== 'object') return { ok: false, error: 'Requête invalide.' };
   const b = body as Record<string, unknown>;
@@ -56,9 +70,19 @@ export function validateSignup(body: unknown): { ok: true; value: SignupInput } 
   if (isWeakPassword(password)) return { ok: false, error: 'Ce mot de passe est trop facile à deviner, choisis-en un autre.' };
   const pseudo = typeof b.pseudo === 'string' ? b.pseudo.trim() : '';
   if (pseudo.length < 2 || pseudo.length > 30) return { ok: false, error: 'Ton pseudo doit faire entre 2 et 30 caractères.' };
-  const realName = typeof b.real_name === 'string' ? b.real_name.trim() : '';
-  if (realName.length < 2) return { ok: false, error: 'Ton nom réel est obligatoire (il ne sera pas visible par les autres).' };
-  if (realName.length > 60) return { ok: false, error: 'Le nom réel doit faire 60 caractères maximum.' };
+  let firstName: string | null = null;
+  let lastName: string | null = null;
+  let realName: string;
+  if (b.first_name !== undefined || b.last_name !== undefined) {
+    const names = validateNames(b.first_name, b.last_name);
+    if ('error' in names) return { ok: false, error: names.error };
+    ({ firstName, lastName, realName } = names);
+  } else {
+    // Older app versions still send one « nom réel ».
+    realName = typeof b.real_name === 'string' ? b.real_name.trim() : '';
+    if (realName.length < 2) return { ok: false, error: 'Ton nom réel est obligatoire (il ne sera pas visible par les autres).' };
+    if (realName.length > 60) return { ok: false, error: 'Le nom réel doit faire 60 caractères maximum.' };
+  }
   const accountType = b.account_type === 'organizer' ? 'organizer' : 'user';
   let organization: SignupInput['organization'] = null;
   if (accountType === 'organizer') {
@@ -66,7 +90,7 @@ export function validateSignup(body: unknown): { ok: true; value: SignupInput } 
     if (org.length < 2 || org.length > 80) return { ok: false, error: "Le nom de ton organisation est obligatoire (80 caractères maximum)." };
     organization = { org_name: org, kind: typeof b.org_kind === 'string' ? b.org_kind.trim().slice(0, 40) : '' };
   }
-  return { ok: true, value: { phone, password, pseudo, realName, accountType, organization } };
+  return { ok: true, value: { phone, password, pseudo, realName, firstName, lastName, accountType, organization } };
 }
 
 /* ---------- Passwords ---------- */
@@ -101,6 +125,8 @@ export interface PublicUser {
   phone: string;
   pseudo: string;
   real_name: string | null;
+  first_name: string | null;
+  last_name: string | null;
   verified: boolean;
   account_type: 'user' | 'organizer';
   /** Validated organizer (badge, boosts). */
@@ -113,6 +139,8 @@ interface UserRow {
   password_hash: string;
   pseudo: string;
   real_name: string | null;
+  first_name?: string | null;
+  last_name?: string | null;
   verified: number;
   account_type?: string;
   role?: string;
@@ -135,6 +163,8 @@ const toPublic = (u: UserRow): PublicUser => ({
   phone: u.phone,
   pseudo: u.pseudo,
   real_name: u.real_name,
+  first_name: u.first_name ?? null,
+  last_name: u.last_name ?? null,
   verified: Boolean(u.verified),
   account_type: u.account_type === 'organizer' ? 'organizer' : 'user',
   organizer: u.role === 'organizer',
@@ -204,7 +234,7 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
     if (recent(ipKey, SIGNUP_WINDOW_MS, now).length >= MAX_SIGNUPS_PER_IP) return res.status(429).json({ error: TOO_MANY });
     const check = validateSignup(req.body);
     if ('error' in check) return res.status(400).json({ error: check.error });
-    const { phone, password, pseudo, realName, accountType } = check.value;
+    const { phone, password, pseudo, realName, firstName, lastName, accountType } = check.value;
     if (await byPhone(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
     hit(ipKey, SIGNUP_WINDOW_MS, now);
     // Always a fresh id chosen by the server: an id sent by a client could be someone else's.
@@ -213,7 +243,10 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
     if (await byPhone(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
     try {
       await db.tx(async (t) => {
-        await t.run('INSERT INTO users (id, phone, password_hash, pseudo, real_name, account_type) VALUES (?, ?, ?, ?, ?, ?)', id, phone, hash, pseudo, realName, accountType);
+        await t.run(
+          'INSERT INTO users (id, phone, password_hash, pseudo, real_name, first_name, last_name, account_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          id, phone, hash, pseudo, realName, firstName, lastName, accountType,
+        );
         await hooks.onSignup?.(id, check.value, t);
       });
     } catch (err) {
@@ -263,6 +296,8 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
     const user = (await byId(req.userId!))!;
     let pseudo = user.pseudo;
     let realName = user.real_name;
+    let firstName = user.first_name ?? null;
+    let lastName = user.last_name ?? null;
     if (req.body?.pseudo !== undefined) {
       pseudo = typeof req.body.pseudo === 'string' ? req.body.pseudo.trim() : '';
       if (pseudo.length < 2 || pseudo.length > 30) return res.status(400).json({ error: 'Ton pseudo doit faire entre 2 et 30 caractères.' });
@@ -273,7 +308,12 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
       if (raw.length > 60) return res.status(400).json({ error: 'Le nom réel doit faire 60 caractères maximum.' });
       realName = raw;
     }
-    await db.run('UPDATE users SET pseudo = ?, real_name = ? WHERE id = ?', pseudo, realName, user.id);
+    if (req.body?.first_name !== undefined || req.body?.last_name !== undefined) {
+      const names = validateNames(req.body.first_name ?? firstName, req.body.last_name ?? lastName);
+      if ('error' in names) return res.status(400).json({ error: names.error });
+      ({ firstName, lastName, realName } = names);
+    }
+    await db.run('UPDATE users SET pseudo = ?, real_name = ?, first_name = ?, last_name = ? WHERE id = ?', pseudo, realName, firstName, lastName, user.id);
     res.json(toPublic((await byId(user.id))!));
   });
 

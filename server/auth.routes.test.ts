@@ -128,3 +128,26 @@ test('la base ne contient ni mot de passe en clair ni jeton brut', async () => {
   assert.equal(dump.includes('secretunique42'), false);
   assert.equal(dump.includes(token), false);
 });
+
+test('inscription avec prénom et nom : visibles pour soi seul, modifiables', async () => {
+  const res = await post('/api/auth/signup', { phone: '+2290197000011', password: 'motdepasse1', pseudo: 'Ablavi', first_name: 'Ablavi', last_name: 'Agbeko' });
+  assert.equal(res.status, 201);
+  const me = await res.json();
+  assert.equal(me.phone, '+2290197000011');
+  assert.equal(me.first_name, 'Ablavi');
+  assert.equal(me.last_name, 'Agbeko');
+  assert.equal(me.real_name, 'Ablavi Agbeko');
+  const patched = await (await fetch(base + '/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', cookie: cookieOf(res) },
+    body: JSON.stringify({ first_name: 'Ablavi Sena', last_name: 'Agbeko' }),
+  })).json();
+  assert.equal(patched.first_name, 'Ablavi Sena');
+  assert.equal(patched.real_name, 'Ablavi Sena Agbeko');
+  const bad = await fetch(base + '/api/auth/me', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', cookie: cookieOf(res) },
+    body: JSON.stringify({ last_name: '' }),
+  });
+  assert.equal(bad.status, 400);
+});

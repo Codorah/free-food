@@ -9,6 +9,9 @@ export interface PublicUser {
   pseudo: string;
   /** Private: only ever returned to its owner. */
   real_name: string | null;
+  /** As on the ID card (private). Null for older accounts that gave one « nom réel ». */
+  first_name?: string | null;
+  last_name?: string | null;
   verified: boolean;
   /** What they chose at sign-up. */
   account_type?: 'user' | 'organizer';
@@ -20,7 +23,8 @@ export interface SignupInput {
   phone: string;
   password: string;
   pseudo: string;
-  realName: string;
+  firstName: string;
+  lastName: string;
   accountType: 'user' | 'organizer';
   orgName?: string;
   orgKind?: string;
@@ -31,7 +35,7 @@ interface AuthValue {
   signup: (input: SignupInput) => Promise<void>;
   login: (phone: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
-  updateProfile: (p: { pseudo?: string; real_name?: string }) => Promise<void>;
+  updateProfile: (p: { pseudo?: string; real_name?: string; first_name?: string; last_name?: string }) => Promise<void>;
   /** Why the sign-up screen was opened by an action (« Crée ton compte pour… »), or null. */
   prompt: string | null;
   askAccount: (reason: string) => void;
@@ -115,11 +119,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       prompt,
       askAccount,
       closePrompt,
-      signup: async ({ phone, password, pseudo, realName, accountType, orgName, orgKind }) => {
+      signup: async ({ phone, password, pseudo, firstName, lastName, accountType, orgName, orgKind }) => {
         writeCache(
           await request<PublicUser>(
             '/api/auth/signup',
-            post({ phone, password, pseudo, real_name: realName, account_type: accountType, org_name: orgName, org_kind: orgKind }),
+            post({ phone, password, pseudo, first_name: firstName, last_name: lastName, account_type: accountType, org_name: orgName, org_kind: orgKind }),
           ),
         );
         restart();

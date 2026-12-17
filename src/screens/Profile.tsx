@@ -11,11 +11,12 @@ import { MY_ID } from '../lib/me';
 const inputCls =
   'w-full min-h-[44px] px-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
 
-/** Pseudo + private real name, edited together. */
-function EditAccount({ pseudo, realName, onDone }: { pseudo: string; realName: string; onDone: () => void }) {
+/** Pseudo + private first and last name (as on the ID card), edited together. */
+function EditAccount({ pseudo, firstName, lastName, onDone }: { pseudo: string; firstName: string; lastName: string; onDone: () => void }) {
   const { updateProfile } = useAuth();
   const [p, setP] = useState(pseudo);
-  const [r, setR] = useState(realName);
+  const [first, setFirst] = useState(firstName);
+  const [last, setLast] = useState(lastName);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -24,7 +25,7 @@ function EditAccount({ pseudo, realName, onDone }: { pseudo: string; realName: s
     setBusy(true);
     setError(null);
     try {
-      await updateProfile({ pseudo: p, real_name: r });
+      await updateProfile({ pseudo: p, first_name: first, last_name: last });
       toast.success('Profil enregistré');
       onDone();
     } catch (err) {
@@ -40,9 +41,13 @@ function EditAccount({ pseudo, realName, onDone }: { pseudo: string; realName: s
         <input autoFocus value={p} onChange={(e) => setP(e.target.value)} maxLength={30} required className={inputCls} />
       </label>
       <label className="flex flex-col gap-gutter-xs">
-        <span className="font-label text-label-md text-on-surface">Nom réel</span>
-        <input value={r} onChange={(e) => setR(e.target.value)} maxLength={60} required autoComplete="name" className={inputCls} />
-        <span className="font-body text-body-sm text-on-surface-variant">Jamais visible par les autres.</span>
+        <span className="font-label text-label-md text-on-surface">Prénom</span>
+        <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={40} required autoComplete="given-name" className={inputCls} />
+      </label>
+      <label className="flex flex-col gap-gutter-xs">
+        <span className="font-label text-label-md text-on-surface">Nom (comme sur ta CNI)</span>
+        <input value={last} onChange={(e) => setLast(e.target.value)} maxLength={40} required autoComplete="family-name" className={inputCls} />
+        <span className="font-body text-body-sm text-on-surface-variant">Prénom et nom ne sont jamais visibles par les autres.</span>
       </label>
       {error && (
         <p role="alert" className="font-body text-body-md text-error">
@@ -111,7 +116,7 @@ export default function Profile({
         {user ? (
           <section className="bg-surface-container-lowest rounded-xl p-gutter-lg border border-surface-container shadow-card flex flex-col gap-gutter-md">
             {editing ? (
-              <EditAccount pseudo={user.pseudo} realName={user.real_name ?? ''} onDone={() => setEditing(false)} />
+              <EditAccount pseudo={user.pseudo} firstName={user.first_name ?? user.real_name ?? ''} lastName={user.last_name ?? ''} onDone={() => setEditing(false)} />
             ) : (
               <div className="flex items-center gap-gutter-md">
                 <Avatar userId={MY_ID} label={user.pseudo} size={64} className="border-primary-container" />

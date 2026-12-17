@@ -1,15 +1,31 @@
 import { useState } from 'react';
-import { ArrowLeft, Briefcase, Eye, EyeOff, Info, LogIn, Utensils, UserPlus, type LucideIcon } from 'lucide-react';
+import { ArrowLeft, Briefcase, Eye, EyeOff, Info, Lock, LogIn, Utensils, UserPlus, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
+import PhoneField, { fieldCls } from '../components/PhoneField';
 import { PrimaryButton, cx } from '../components/ui';
 import { useAuth } from '../lib/auth';
+import { DEFAULT_COUNTRY, toE164 } from '../lib/phone';
 import { useDialog } from '../lib/useDialog';
 
 type Mode = 'signup' | 'login';
 
-const inputCls =
-  'w-full min-h-[48px] px-gutter-lg rounded-md bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
+const inputCls = fieldCls;
+
+/** A group of fields with a small title, like a card. */
+function Group({ title, icon: Icon, note, children }: { title: string; icon?: LucideIcon; note?: string; children: React.ReactNode }) {
+  return (
+    <fieldset className="flex flex-col gap-gutter-md p-gutter-lg rounded-xl bg-surface-container-low">
+      <legend className="sr-only">{title}</legend>
+      <div aria-hidden className="flex items-center gap-gutter-sm">
+        {Icon && <Icon size={16} className="text-primary" />}
+        <span className="font-label text-label-md text-on-surface-variant uppercase tracking-wide">{title}</span>
+      </div>
+      {children}
+      {note && <p className="font-body text-body-sm text-on-surface-variant">{note}</p>}
+    </fieldset>
+  );
+}
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -83,7 +99,9 @@ export default function AuthScreen({
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [pseudo, setPseudo] = useState('');
-  const [realName, setRealName] = useState('');
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [country, setCountry] = useState(DEFAULT_COUNTRY);
   const [accountType, setAccountType] = useState<'user' | 'organizer'>('user');
   const [orgName, setOrgName] = useState('');
   const [orgKind, setOrgKind] = useState(ORG_KINDS[0]);
@@ -94,11 +112,14 @@ export default function AuthScreen({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const fullPhone = toE164(country, phone);
+    if (!fullPhone) return setError(`Numéro invalide pour ${country.name} : ${country.digits.join(' ou ')} chiffres après +${country.dial}.`);
     if (isSignup && password.length < 8) return setError('Le mot de passe doit faire au moins 8 caractères.');
     setBusy(true);
     try {
-      if (isSignup) await signup({ phone, password, pseudo, realName, accountType, orgName: accountType === 'organizer' ? orgName : undefined, orgKind: accountType === 'organizer' ? orgKind : undefined });
-      else await login(phone, password);
+      if (isSignup)
+        await signup({ phone: fullPhone, password, pseudo, firstName, lastName, accountType, orgName: accountType === 'organizer' ? orgName : undefined, orgKind: accountType === 'organizer' ? orgKind : undefined });
+      else await login(fullPhone, password);
       // Usually the page reloads (see AuthProvider). Re-login after an expired session doesn't: just close.
       onClose();
     } catch (err) {
@@ -169,43 +190,49 @@ export default function AuthScreen({
               </div>
             </fieldset>
           )}
-          <Field label="Numéro de téléphone">
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              value={phone}
-              onChange={(e) => setPhone(e.target.value)}
-              placeholder="90 12 34 56"
-              required
-              className={inputCls}
-            />
-          </Field>
-          <Field label="Mot de passe" hint={isSignup ? '8 caractères minimum' : undefined}>
-            <PasswordInput value={password} onChange={setPassword} autoComplete={isSignup ? 'new-password' : 'current-password'} />
-          </Field>
-          {isSignup && (
+
+          {isSignup ? (
             <>
-              <Field label="Pseudo" hint="C'est le nom que les autres verront.">
-                <input value={pseudo} onChange={(e) => setPseudo(e.target.value)} autoComplete="nickname" maxLength={30} required placeholder="Ex. Kossi" className={inputCls} />
-              </Field>
-              <Field label="Nom réel" hint="Obligatoire, mais jamais visible par les autres.">
-                <input value={realName} onChange={(e) => setRealName(e.target.value)} autoComplete="name" maxLength={60} required placeholder="Ex. Kossi Mensah" className={inputCls} />
+              <Group title="Ton identité" icon={Lock} note="Jamais visible par les autres. Elle sert à vérifier ton identité et à protéger la communauté.">
+                <Field label="Prénom">
+                  <input value={firstName} onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" maxLength={40} required placeholder="Ex. Kossi" className={inputCls} />
+                </Field>
+                <Field label="Nom (comme sur ta CNI)">
+                  <input value={lastName} onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" maxLength={40} required placeholder="Ex. MENSAH" className={inputCls} />
+                </Field>
+                <PhoneField country={country} onCountry={setCountry} value={phone} onChange={setPhone} />
+              </Group>
+
+              <Group title="Ton profil public">
+                <Field label="Pseudo" hint="C'est le nom que les autres verront.">
+                  <input value={pseudo} onChange={(e) => setPseudo(e.target.value)} autoComplete="nickname" maxLength={30} required placeholder="Ex. Kossi_Lomé" className={inputCls} />
+                </Field>
+              </Group>
+
+              {accountType === 'organizer' && (
+                <Group title="Ton organisation" icon={Briefcase} note="Ton compte organisateur sera validé par l'équipe. En attendant, tu peux déjà publier.">
+                  <Field label="Nom de ton organisation">
+                    <input value={orgName} onChange={(e) => setOrgName(e.target.value)} maxLength={80} required autoComplete="organization" placeholder="Ex. CUBE Lomé, Mariages Afi & Koffi" className={inputCls} />
+                  </Field>
+                  <Field label="Tu organises surtout">
+                    <select value={orgKind} onChange={(e) => setOrgKind(e.target.value)} className={inputCls}>
+                      {ORG_KINDS.map((k) => (
+                        <option key={k}>{k}</option>
+                      ))}
+                    </select>
+                  </Field>
+                </Group>
+              )}
+
+              <Field label="Mot de passe" hint="8 caractères minimum">
+                <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
               </Field>
             </>
-          )}
-
-          {isSignup && accountType === 'organizer' && (
+          ) : (
             <>
-              <Field label="Nom de ton organisation" hint="Ton compte organisateur sera validé par l'équipe. En attendant, tu peux déjà publier.">
-                <input value={orgName} onChange={(e) => setOrgName(e.target.value)} maxLength={80} required autoComplete="organization" placeholder="Ex. CUBE Lomé, Mariages Afi & Koffi" className={inputCls} />
-              </Field>
-              <Field label="Tu organises surtout">
-                <select value={orgKind} onChange={(e) => setOrgKind(e.target.value)} className={inputCls}>
-                  {ORG_KINDS.map((k) => (
-                    <option key={k}>{k}</option>
-                  ))}
-                </select>
+              <PhoneField country={country} onCountry={setCountry} value={phone} onChange={setPhone} />
+              <Field label="Mot de passe">
+                <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
               </Field>
             </>
           )}

@@ -59,3 +59,21 @@ test('hashPassword / verifyPassword', async () => {
   assert.equal(await verifyPassword('motdepasse1', 'nimportequoi'), false);
   assert.equal(await verifyPassword('motdepasse1', 'scrypt$zz$zz'), false);
 });
+
+test('validateSignup : prénom et nom (comme sur la CNI) donnent le nom réel', () => {
+  const base = { phone: '90000001', password: 'motdepasse1', pseudo: 'Kossi' };
+  const ok = validateSignup({ ...base, first_name: ' Kossi ', last_name: ' Mensah ' });
+  assert.equal(ok.ok, true);
+  if (ok.ok) {
+    assert.equal(ok.value.firstName, 'Kossi');
+    assert.equal(ok.value.lastName, 'Mensah');
+    assert.equal(ok.value.realName, 'Kossi Mensah');
+  }
+  const noLast = validateSignup({ ...base, first_name: 'Kossi', last_name: ' ' });
+  assert.equal(noLast.ok, false);
+  if (!noLast.ok) assert.match(noLast.error, /nom/i);
+  const noFirst = validateSignup({ ...base, first_name: '', last_name: 'Mensah' });
+  assert.equal(noFirst.ok, false);
+  if (!noFirst.ok) assert.match(noFirst.error, /prénom/i);
+  assert.equal(validateSignup({ ...base, first_name: 'K'.repeat(41), last_name: 'Mensah' }).ok, false);
+});
