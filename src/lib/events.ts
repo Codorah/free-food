@@ -21,6 +21,10 @@ export interface EventSummary {
   participant_count: number;
   comment_count?: number;
   is_going?: number | boolean;
+  /** Boosted by its organizer, or put forward by the admin. */
+  featured?: number | boolean;
+  /** Shared by a validated organizer. */
+  host_organizer?: number | boolean | null;
 }
 
 export interface EventComment {
@@ -34,6 +38,7 @@ export interface EventComment {
 }
 
 export interface EventDetail extends EventSummary {
+  host_name?: string | null;
   participants: { user_email: string; user_name: string | null }[];
   comments: EventComment[];
 }

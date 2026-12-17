@@ -1,11 +1,23 @@
-import { Megaphone } from 'lucide-react';
+import { Megaphone, Star } from 'lucide-react';
+import type { Coords, EventSummary } from '../lib/events';
+import EventCard from './EventCard';
 
 /**
- * Reserved ad space in the event list. Fixed height so the list never jumps
- * when a real ad loads. `slot` names the position (for the future ad server).
- * Until ads are sold it advertises the space itself.
+ * Reserved ad space in the event list. Shows a boosted event (« À la une ») when
+ * there is one; otherwise advertises the space itself. Fixed minimum height so
+ * the list does not jump.
  */
-export default function AdSlot({ slot }: { slot: string }) {
+export default function AdSlot({ slot, event, from, onOpen }: { slot: string; event?: EventSummary; from: Coords; onOpen: (id: number) => void }) {
+  if (event) {
+    return (
+      <aside aria-label="À la une" data-ad-slot={slot} className="flex flex-col gap-gutter-xs">
+        <span className="inline-flex items-center gap-1 font-label text-label-sm text-primary uppercase tracking-wide">
+          <Star size={13} aria-hidden /> À la une · Sponsorisé
+        </span>
+        <EventCard event={event} from={from} onOpen={onOpen} headingLevel={4} />
+      </aside>
+    );
+  }
   return (
     <aside
       aria-label="Publicité"

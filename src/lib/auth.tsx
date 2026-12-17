@@ -10,6 +10,10 @@ export interface PublicUser {
   /** Private: only ever returned to its owner. */
   real_name: string | null;
   verified: boolean;
+  /** What they chose at sign-up. */
+  account_type?: 'user' | 'organizer';
+  /** Organizer validated by the admin (badge, boosts). */
+  organizer?: boolean;
 }
 
 export interface SignupInput {
@@ -17,6 +21,9 @@ export interface SignupInput {
   password: string;
   pseudo: string;
   realName: string;
+  accountType: 'user' | 'organizer';
+  orgName?: string;
+  orgKind?: string;
 }
 
 interface AuthValue {
@@ -108,8 +115,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       prompt,
       askAccount,
       closePrompt,
-      signup: async ({ phone, password, pseudo, realName }) => {
-        writeCache(await request<PublicUser>('/api/auth/signup', post({ phone, password, pseudo, real_name: realName })));
+      signup: async ({ phone, password, pseudo, realName, accountType, orgName, orgKind }) => {
+        writeCache(
+          await request<PublicUser>(
+            '/api/auth/signup',
+            post({ phone, password, pseudo, real_name: realName, account_type: accountType, org_name: orgName, org_kind: orgKind }),
+          ),
+        );
         restart();
       },
       login: async (phone, password) => {

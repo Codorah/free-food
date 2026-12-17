@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowLeft, Eye, EyeOff, Info, LogIn, Utensils, UserPlus } from 'lucide-react';
+import { ArrowLeft, Briefcase, Eye, EyeOff, Info, LogIn, Utensils, UserPlus, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { PrimaryButton, cx } from '../components/ui';
@@ -45,6 +45,27 @@ function PasswordInput({ value, onChange, autoComplete }: { value: string; onCha
   );
 }
 
+const ORG_KINDS = ['Mariage', 'Event tech', 'Fête', 'Campus', 'Association', 'Entreprise', 'Église / communauté', 'Autre'];
+
+function Choice({ icon: Icon, title, text, selected, onSelect }: { icon: LucideIcon; title: string; text: string; selected: boolean; onSelect: () => void }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onSelect}
+      className={cx(
+        'flex-1 min-w-0 flex flex-col items-start gap-gutter-xs p-gutter-md rounded-lg border text-left transition duration-120 ease-state',
+        selected ? 'border-primary bg-primary/5 ring-2 ring-primary-container' : 'border-outline-variant bg-surface-container-lowest',
+      )}
+    >
+      <Icon size={22} className="text-primary" aria-hidden />
+      <span className="font-title text-title-md text-on-surface">{title}</span>
+      <span className="font-body text-body-sm text-on-surface-variant">{text}</span>
+    </button>
+  );
+}
+
 /** Sign up / log in, full screen. `reason` explains why it opened (« Crée ton compte pour… »). */
 export default function AuthScreen({
   mode,
@@ -62,6 +83,9 @@ export default function AuthScreen({
   const [password, setPassword] = useState('');
   const [pseudo, setPseudo] = useState('');
   const [realName, setRealName] = useState('');
+  const [accountType, setAccountType] = useState<'user' | 'organizer'>('user');
+  const [orgName, setOrgName] = useState('');
+  const [orgKind, setOrgKind] = useState(ORG_KINDS[0]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isSignup = mode === 'signup';
@@ -72,7 +96,7 @@ export default function AuthScreen({
     if (isSignup && password.length < 8) return setError('Le mot de passe doit faire au moins 8 caractères.');
     setBusy(true);
     try {
-      if (isSignup) await signup({ phone, password, pseudo, realName });
+      if (isSignup) await signup({ phone, password, pseudo, realName, accountType, orgName: accountType === 'organizer' ? orgName : undefined, orgKind: accountType === 'organizer' ? orgKind : undefined });
       else await login(phone, password);
       // Usually the page reloads (see AuthProvider). Re-login after an expired session doesn't: just close.
       onClose();
@@ -131,6 +155,15 @@ export default function AuthScreen({
         )}
 
         <form onSubmit={submit} className="flex flex-col gap-gutter-lg">
+          {isSignup && (
+            <fieldset className="flex flex-col gap-gutter-sm">
+              <legend className="font-label text-label-md text-on-surface mb-gutter-sm">Tu viens pour…</legend>
+              <div role="radiogroup" aria-label="Type de compte" className="flex gap-gutter-sm">
+                <Choice icon={Utensils} title="Trouver des repas" text="Voir où manger gratuitement et y aller." selected={accountType === 'user'} onSelect={() => setAccountType('user')} />
+                <Choice icon={Briefcase} title="Organiser des événements" text="Mariages, events, associations…" selected={accountType === 'organizer'} onSelect={() => setAccountType('organizer')} />
+              </div>
+            </fieldset>
+          )}
           <Field label="Numéro de téléphone">
             <input
               type="tel"
@@ -153,6 +186,21 @@ export default function AuthScreen({
               </Field>
               <Field label="Nom réel" hint="Obligatoire, mais jamais visible par les autres.">
                 <input value={realName} onChange={(e) => setRealName(e.target.value)} autoComplete="name" maxLength={60} required placeholder="Ex. Kossi Mensah" className={inputCls} />
+              </Field>
+            </>
+          )}
+
+          {isSignup && accountType === 'organizer' && (
+            <>
+              <Field label="Nom de ton organisation" hint="Ton compte organisateur sera validé par l'équipe. En attendant, tu peux déjà publier.">
+                <input value={orgName} onChange={(e) => setOrgName(e.target.value)} maxLength={80} required autoComplete="organization" placeholder="Ex. CUBE Lomé, Mariages Afi & Koffi" className={inputCls} />
+              </Field>
+              <Field label="Tu organises surtout">
+                <select value={orgKind} onChange={(e) => setOrgKind(e.target.value)} className={inputCls}>
+                  {ORG_KINDS.map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
               </Field>
             </>
           )}

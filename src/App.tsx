@@ -14,10 +14,11 @@ import FiltersSheet from './screens/FiltersSheet';
 import HomeFeed from './screens/HomeFeed';
 import MapScreen from './screens/MapScreen';
 import Onboarding from './screens/Onboarding';
+import OrganizerSpace from './screens/OrganizerSpace';
 import Profile from './screens/Profile';
 
 /** Screens shown on top of a tab. Mirrored in browser history so the phone's back button closes them. */
-type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' };
+type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' } | { kind: 'organizer' };
 
 const ONBOARDED_KEY = 'midounu:onboarded';
 
@@ -133,6 +134,8 @@ export default function App() {
                       setTab('agenda');
                     }}
                     onOpenChat={() => open({ kind: 'chat' })}
+                    onOpenOrganizer={() => open({ kind: 'organizer' })}
+                    onOpenEvent={openEvent}
                     onSignup={() => openAuth('signup')}
                     onLogin={() => openAuth('login')}
                   />
@@ -157,12 +160,13 @@ export default function App() {
             )}
           </AnimatePresence>
           {overlay?.kind === 'chat' && <CommunityChat onBack={close} />}
+          {overlay?.kind === 'organizer' && user && <OrganizerSpace onBack={close} onOpenEvent={(id) => open({ kind: 'detail', id })} />}
 
           <AnimatePresence>
             {!onboarded && !shownAuth && <Onboarding key="onboarding" onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />}
           </AnimatePresence>
 
-          <InstallBanner enabled={onboarded && !shownAuth && overlay?.kind !== 'chat' && overlay?.kind !== 'filters'} />
+          <InstallBanner enabled={onboarded && !shownAuth && !overlay} />
 
           <AnimatePresence>
             {shownAuth && <AuthScreen key="auth" mode={shownAuth} reason={prompt} onModeChange={setAuthMode} onClose={closeAuth} />}

@@ -1,4 +1,4 @@
-import { Clock, MapPin } from 'lucide-react';
+import { BadgeCheck, Clock, MapPin, Star } from 'lucide-react';
 import { categoryOf, eventDistance, eventImage, formatKm, formatWhen, type Coords, type EventSummary } from '../lib/events';
 import { AvatarStack, CertaintyLabel, Tag, cx } from './ui';
 
@@ -40,10 +40,21 @@ export default function EventCard({
             {km}
           </Tag>
         )}
+        {Boolean(Number(event.featured)) && (
+          <Tag className="absolute bottom-gutter-sm left-gutter-sm bg-primary text-on-primary">
+            <Star size={14} aria-hidden />À la une
+          </Tag>
+        )}
       </div>
 
       <div className="flex flex-col gap-gutter-xs px-gutter-xs">
         <Title className="font-title text-title-lg text-on-surface line-clamp-2">{event.name}</Title>
+        {Boolean(Number(event.host_organizer)) && (
+          <p className="flex items-center gap-gutter-xs text-success font-label text-label-md">
+            <BadgeCheck size={15} className="shrink-0" aria-hidden />
+            Organisateur vérifié
+          </p>
+        )}
         <p className="flex items-center gap-gutter-xs text-on-surface-variant font-body text-body-sm">
           <Clock size={15} className="text-primary shrink-0" aria-hidden />
           {formatWhen(event)}

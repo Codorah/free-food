@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck, CalendarCheck, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Radar, ShieldAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
+import { BadgeCheck, Briefcase, CalendarCheck, Clock, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Radar, ShieldAlert, UserPlus, X, type LucideIcon } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Avatar, PrimaryButton } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { useAuth } from '../lib/auth';
-import { areaName } from '../lib/events';
+import { areaName, formatWhen, isPastDay } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { MY_ID } from '../lib/me';
 
@@ -82,12 +82,16 @@ export default function Profile({
   onOpenChat,
   onSignup,
   onLogin,
+  onOpenOrganizer,
+  onOpenEvent,
 }: {
   onOpenHosting: () => void;
   onOpenGoing: () => void;
   onOpenChat: () => void;
   onSignup: () => void;
   onLogin: () => void;
+  onOpenOrganizer: () => void;
+  onOpenEvent: (id: number) => void;
 }) {
   const { data: events } = useEvents();
   const { user, logout } = useAuth();
@@ -101,6 +105,8 @@ export default function Profile({
       going: list.filter((e) => Boolean(Number(e.is_going))).length,
       shared: hosted.length,
       fed: hosted.reduce((n, e) => n + (Number(e.participant_count) || 0), 0),
+      // Next outings: events I'm going to that haven't passed, soonest first.
+      next: list.filter((e) => Boolean(Number(e.is_going)) && !isPastDay(e)).slice(0, 3),
     };
   }, [events]);
 
@@ -189,7 +195,39 @@ export default function Profile({
           </section>
         )}
 
+        {user && (
+          <section className="flex flex-col gap-gutter-md">
+            <h2 className="font-headline text-headline-sm text-on-surface">Mes prochaines sorties</h2>
+            {stats.next.length === 0 ? (
+              <p className="font-body text-body-md text-on-surface-variant">Rien de prévu. Trouve un repas sur l'accueil et touche « J'y vais ».</p>
+            ) : (
+              <ul className="bg-surface-container-lowest rounded-xl border border-surface-container shadow-card divide-y divide-surface-container overflow-hidden">
+                {stats.next.map((e) => (
+                  <li key={e.id}>
+                    <button type="button" onClick={() => onOpenEvent(e.id)} className="w-full flex items-center gap-gutter-md min-h-[56px] px-gutter-lg py-gutter-md text-left hover:bg-surface-container-low">
+                      <Clock size={19} className="text-primary shrink-0" aria-hidden />
+                      <span className="flex flex-col min-w-0">
+                        <span className="font-title text-title-md text-on-surface truncate">{e.name}</span>
+                        <span className="font-body text-body-sm text-on-surface-variant">{formatWhen(e)}</span>
+                      </span>
+                      <ChevronRight size={20} className="ml-auto text-on-surface-variant shrink-0" aria-hidden />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+
         <section className="bg-surface-container-lowest rounded-xl border border-surface-container shadow-card overflow-hidden flex flex-col divide-y divide-surface-container">
+          {user && (
+            <Row
+              icon={Briefcase}
+              label={user.organizer ? 'Espace organisateur' : user.account_type === 'organizer' ? 'Espace organisateur' : 'Devenir organisateur'}
+              value={user.organizer ? 'Vérifié' : user.account_type === 'organizer' ? 'En attente' : undefined}
+              onClick={onOpenOrganizer}
+            />
+          )}
           {user && !user.verified && <Row icon={BadgeCheck} label="Vérifier mon identité" value="Pièce + selfie" onClick={soon} />}
           {user && <Row icon={CalendarCheck} label="Mes événements partagés" value={String(stats.shared)} onClick={onOpenHosting} />}
           <Row icon={MessagesSquare} label="Discussion de la communauté" onClick={onOpenChat} />

@@ -12,7 +12,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist",
     "lint": "tsc --noEmit",
-    "test": "node --import tsx --test \"src/**/*.test.ts\" \"server/**/*.test.ts\""
+    "test": "node --import tsx --test \"src/**/*.test.ts\" \"server/**/*.test.ts\"",
+    "admin:hash": "tsx scripts/admin-hash.ts"
   },
   "dependencies": {
     "@google/genai": "^1.29.0",

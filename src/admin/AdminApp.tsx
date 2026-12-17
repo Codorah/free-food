@@ -1,0 +1,561 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  BadgeCheck,
+  Ban,
+  Briefcase,
+  CalendarDays,
+  Check,
+  Eye,
+  EyeOff,
+  Flag,
+  LayoutDashboard,
+  LogOut,
+  Megaphone,
+  Search,
+  Star,
+  Trash2,
+  Users,
+  Utensils,
+  X,
+  type LucideIcon,
+} from 'lucide-react';
+import toast, { Toaster } from 'react-hot-toast';
+import { PrimaryButton, cx } from '../components/ui';
+import { request } from '../lib/api';
+
+/* ---------- API ---------- */
+
+const json = (body: unknown, method = 'POST'): RequestInit => ({ method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+interface Stats {
+  users: number;
+  new_users_7d: number;
+  organizers: number;
+  pending_organizers: number;
+  events: number;
+  upcoming_events: number;
+  featured_events: number;
+  participants: number;
+  comments: number;
+  chat_messages: number;
+  reports: number;
+  pending_boosts: number;
+  revenue: number;
+}
+interface AdminUser {
+  id: string;
+  pseudo: string;
+  phone: string;
+  real_name: string | null;
+  verified: number;
+  account_type: string;
+  role: string;
+  created_at: string;
+  events_count: number;
+  going_count: number;
+}
+interface AdminEvent {
+  id: number;
+  name: string;
+  date: string;
+  time: string | null;
+  location: string;
+  type: string | null;
+  view_count: number;
+  featured_until: number | null;
+  host_name: string | null;
+  participant_count: number;
+  comment_count: number;
+  report_count: number;
+}
+interface Report {
+  id: number;
+  event_id: number;
+  reason: string | null;
+  created_at: string;
+  event_name: string;
+  reporter_name: string | null;
+}
+interface OrgRequest {
+  id: number;
+  org_name: string;
+  kind: string | null;
+  contact: string | null;
+  message: string | null;
+  status: string;
+  created_at: string;
+  pseudo: string;
+  phone: string;
+  real_name: string | null;
+  verified: number;
+}
+interface Boost {
+  id: number;
+  event_id: number;
+  offer: string;
+  amount: number;
+  days: number;
+  status: string;
+  created_at: string;
+  event_name: string;
+  pseudo: string;
+  phone: string;
+}
+
+const OFFER_LABEL: Record<string, string> = { boost: 'Boost simple', boost_banner: 'Boost + Bannière' };
+const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
+const day = (s: string) => new Date(s.includes('T') || s.includes('Z') ? s : s.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+
+function useAdmin<T>(path: string) {
+  return useQuery({ queryKey: ['admin', path], queryFn: () => request<T>(`/api/admin/${path}`), retry: false });
+}
+
+/** Runs an admin action, then refreshes every admin list. */
+function useAction() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ path, init }: { path: string; init: RequestInit; done?: string }) => request(`/api/admin/${path}`, init),
+    onSuccess: (_d, v) => {
+      void qc.invalidateQueries({ queryKey: ['admin'] });
+      if (v.done) toast.success(v.done);
+    },
+    onError: (e) => toast.error(e instanceof Error ? e.message : 'Action impossible'),
+  });
+}
+
+/* ---------- Pieces ---------- */
+
+const card = 'bg-surface-container-lowest rounded-xl border border-surface-container shadow-card';
+
+function SmallButton({ children, onClick, tone = 'neutral', icon: Icon }: { children: React.ReactNode; onClick: () => void; tone?: 'neutral' | 'good' | 'bad' | 'primary'; icon?: LucideIcon }) {
+  const tones = {
+    neutral: 'border border-outline-variant text-on-surface hover:bg-surface-container-low',
+    good: 'bg-success text-on-success',
+    bad: 'border border-error/40 text-error hover:bg-error/5',
+    primary: 'bg-primary text-on-primary',
+  };
+  return (
+    <button type="button" onClick={onClick} className={cx('inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full font-label text-label-md', tones[tone])}>
+      {Icon && <Icon size={16} aria-hidden />}
+      {children}
+    </button>
+  );
+}
+
+function Status({ status }: { status: string }) {
+  const map: Record<string, [string, string]> = {
+    pending: ['En attente', 'bg-secondary-container text-on-secondary-container'],
+    approved: ['Validé', 'bg-[#d9f2e0] text-success'],
+    refused: ['Refusé', 'bg-surface-container-high text-on-surface-variant'],
+  };
+  const [label, cls] = map[status] ?? [status, 'bg-surface-container-high'];
+  return <span className={cx('inline-flex px-gutter-sm py-0.5 rounded-full font-label text-label-sm', cls)}>{label}</span>;
+}
+
+function Empty({ text }: { text: string }) {
+  return <p className={cx(card, 'p-gutter-lg font-body text-body-md text-on-surface-variant')}>{text}</p>;
+}
+
+function Loading({ error }: { error?: unknown }) {
+  return <p className="p-gutter-lg font-body text-body-md text-on-surface-variant">{error ? (error instanceof Error ? error.message : 'Erreur') : 'Chargement…'}</p>;
+}
+
+/* ---------- Tabs ---------- */
+
+function Overview({ go }: { go: (t: TabId) => void }) {
+  const { data, error } = useAdmin<Stats>('stats');
+  if (!data) return <Loading error={error} />;
+  const tiles: { label: string; value: string | number; hint?: string; tab?: TabId; alert?: boolean }[] = [
+    { label: 'Comptes', value: data.users, hint: `+${data.new_users_7d} cette semaine`, tab: 'users' },
+    { label: 'Organisateurs validés', value: data.organizers, tab: 'organizers' },
+    { label: 'Demandes organisateur', value: data.pending_organizers, tab: 'organizers', alert: data.pending_organizers > 0 },
+    { label: 'Promotions à valider', value: data.pending_boosts, tab: 'boosts', alert: data.pending_boosts > 0 },
+    { label: 'Revenus validés', value: fcfa(data.revenue), tab: 'boosts' },
+    { label: 'Événements', value: data.events, hint: `${data.upcoming_events} à venir · ${data.featured_events} à la une`, tab: 'events' },
+    { label: 'Signalements', value: data.reports, tab: 'reports', alert: data.reports > 0 },
+    { label: '« J\u2019y vais »', value: data.participants },
+    { label: 'Commentaires', value: data.comments },
+    { label: 'Messages communauté', value: data.chat_messages },
+  ];
+  return (
+    <div className="grid grid-cols-2 lg:grid-cols-5 gap-gutter-md">
+      {tiles.map((t) => (
+        <button
+          key={t.label}
+          type="button"
+          disabled={!t.tab}
+          onClick={() => t.tab && go(t.tab)}
+          className={cx(card, 'p-gutter-lg text-left flex flex-col gap-gutter-xs enabled:hover:border-primary-container', t.alert && 'border-primary')}
+        >
+          <span className="font-body text-body-sm text-on-surface-variant">{t.label}</span>
+          <span className={cx('font-headline text-headline-md tabular-nums', t.alert ? 'text-primary' : 'text-on-surface')}>{t.value}</span>
+          {t.hint && <span className="font-body text-body-sm text-on-surface-variant">{t.hint}</span>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function Organizers() {
+  const { data, error } = useAdmin<OrgRequest[]>('organizer-requests');
+  const act = useAction();
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return <Empty text="Aucune demande d'organisateur pour le moment." />;
+  return (
+    <ul className="flex flex-col gap-gutter-md">
+      {data.map((r) => (
+        <li key={r.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
+          <div className="flex flex-wrap items-center gap-gutter-sm justify-between">
+            <h3 className="font-title text-title-lg text-on-surface">{r.org_name}</h3>
+            <Status status={r.status} />
+          </div>
+          <p className="font-body text-body-md text-on-surface-variant">
+            {r.kind || 'Type non précisé'} · demandé le {day(r.created_at)}
+          </p>
+          <p className="font-body text-body-md text-on-surface">
+            {r.pseudo} — {r.real_name ?? '—'} · <a className="text-primary underline" href={`tel:${r.phone}`}>{r.phone}</a>
+            {r.verified ? ' · identité vérifiée' : ''}
+            {r.contact ? ` · contact : ${r.contact}` : ''}
+          </p>
+          {r.message && <p className="font-body text-body-md text-on-surface-variant italic">« {r.message} »</p>}
+          {r.status === 'pending' && (
+            <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
+              <SmallButton tone="good" icon={Check} onClick={() => act.mutate({ path: `organizer-requests/${r.id}`, init: json({ status: 'approved' }), done: 'Organisateur validé' })}>
+                Valider
+              </SmallButton>
+              <SmallButton tone="bad" icon={X} onClick={() => act.mutate({ path: `organizer-requests/${r.id}`, init: json({ status: 'refused' }), done: 'Demande refusée' })}>
+                Refuser
+              </SmallButton>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Boosts() {
+  const { data, error } = useAdmin<Boost[]>('boosts');
+  const act = useAction();
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return <Empty text="Aucune promotion demandée pour le moment." />;
+  return (
+    <ul className="flex flex-col gap-gutter-md">
+      {data.map((b) => (
+        <li key={b.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
+          <div className="flex flex-wrap items-center gap-gutter-sm justify-between">
+            <h3 className="font-title text-title-lg text-on-surface">
+              {OFFER_LABEL[b.offer] ?? b.offer} · {fcfa(b.amount)}
+            </h3>
+            <Status status={b.status} />
+          </div>
+          <p className="font-body text-body-md text-on-surface">
+            « {b.event_name} » · {b.days} jours · référence <strong>BOOST-{b.id}</strong>
+          </p>
+          <p className="font-body text-body-md text-on-surface-variant">
+            {b.pseudo} · <a className="text-primary underline" href={`tel:${b.phone}`}>{b.phone}</a> · {day(b.created_at)}
+          </p>
+          {b.status === 'pending' && (
+            <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
+              <SmallButton tone="good" icon={Check} onClick={() => act.mutate({ path: `boosts/${b.id}`, init: json({ status: 'approved' }), done: 'Paiement validé, événement à la une' })}>
+                Paiement reçu : activer
+              </SmallButton>
+              <SmallButton tone="bad" icon={X} onClick={() => act.mutate({ path: `boosts/${b.id}`, init: json({ status: 'refused' }), done: 'Promotion refusée' })}>
+                Refuser
+              </SmallButton>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Reports() {
+  const { data, error } = useAdmin<Report[]>('reports');
+  const act = useAction();
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return <Empty text="Aucun signalement. Tout va bien 🎉" />;
+  return (
+    <ul className="flex flex-col gap-gutter-md">
+      {data.map((r) => (
+        <li key={r.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
+          <h3 className="font-title text-title-lg text-on-surface">{r.event_name}</h3>
+          <p className="font-body text-body-md text-on-surface">{r.reason || 'Sans motif'}</p>
+          <p className="font-body text-body-sm text-on-surface-variant">
+            Signalé par {r.reporter_name ?? 'un visiteur'} · {day(r.created_at)}
+          </p>
+          <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
+            <a href={`/?event=${r.event_id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full font-label text-label-md border border-outline-variant">
+              <Eye size={16} aria-hidden /> Voir
+            </a>
+            <SmallButton icon={Check} onClick={() => act.mutate({ path: `reports/${r.id}`, init: { method: 'DELETE' }, done: 'Signalement ignoré' })}>
+              Ignorer
+            </SmallButton>
+            <SmallButton
+              tone="bad"
+              icon={Trash2}
+              onClick={() => confirm(`Supprimer « ${r.event_name} » et tout ce qui y est attaché ?`) && act.mutate({ path: `events/${r.event_id}`, init: { method: 'DELETE' }, done: 'Événement supprimé' })}
+            >
+              Supprimer l'événement
+            </SmallButton>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Events() {
+  const { data, error } = useAdmin<AdminEvent[]>('events');
+  const act = useAction();
+  const [q, setQ] = useState('');
+  if (!data) return <Loading error={error} />;
+  const list = data.filter((e) => `${e.name} ${e.location} ${e.host_name ?? ''}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div className="flex flex-col gap-gutter-md">
+      <SearchBox value={q} onChange={setQ} placeholder="Chercher un événement, un lieu, un organisateur…" />
+      {list.length === 0 && <Empty text="Aucun événement." />}
+      <ul className="flex flex-col gap-gutter-md">
+        {list.map((e) => (
+          <li key={e.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
+            <div className="flex flex-wrap items-center gap-gutter-sm justify-between">
+              <h3 className="font-title text-title-lg text-on-surface">{e.name}</h3>
+              {e.featured_until && <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-primary text-on-primary font-label text-label-sm"><Star size={12} aria-hidden /> À la une jusqu'au {new Date(e.featured_until).toLocaleDateString('fr-FR')}</span>}
+            </div>
+            <p className="font-body text-body-md text-on-surface-variant">
+              {e.date} {e.time ?? ''} · {e.location} · par {e.host_name ?? 'compte supprimé / démo'}
+            </p>
+            <p className="font-body text-body-sm text-on-surface tabular-nums">
+              {e.view_count} vues · {e.participant_count} J'y vais · {e.comment_count} commentaires
+              {e.report_count > 0 && <span className="text-error"> · {e.report_count} signalement(s)</span>}
+            </p>
+            <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
+              <a href={`/?event=${e.id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full font-label text-label-md border border-outline-variant">
+                <Eye size={16} aria-hidden /> Voir
+              </a>
+              {e.featured_until ? (
+                <SmallButton icon={Star} onClick={() => act.mutate({ path: `events/${e.id}/feature`, init: { method: 'DELETE' }, done: 'Retiré de la une' })}>
+                  Retirer de la une
+                </SmallButton>
+              ) : (
+                <SmallButton tone="primary" icon={Star} onClick={() => act.mutate({ path: `events/${e.id}/feature`, init: json({ days: 3 }), done: 'À la une pour 3 jours' })}>
+                  Mettre à la une (3 j)
+                </SmallButton>
+              )}
+              <SmallButton
+                tone="bad"
+                icon={Trash2}
+                onClick={() => confirm(`Supprimer « ${e.name} » ?`) && act.mutate({ path: `events/${e.id}`, init: { method: 'DELETE' }, done: 'Événement supprimé' })}
+              >
+                Supprimer
+              </SmallButton>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function UsersTab() {
+  const { data, error } = useAdmin<AdminUser[]>('users');
+  const act = useAction();
+  const [q, setQ] = useState('');
+  if (!data) return <Loading error={error} />;
+  const list = data.filter((u) => `${u.pseudo} ${u.real_name ?? ''} ${u.phone}`.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div className="flex flex-col gap-gutter-md">
+      <SearchBox value={q} onChange={setQ} placeholder="Chercher un pseudo, un nom, un numéro…" />
+      {list.length === 0 && <Empty text="Aucun compte." />}
+      <ul className="grid lg:grid-cols-2 gap-gutter-md">
+        {list.map((u) => (
+          <li key={u.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <h3 className="font-title text-title-lg text-on-surface">{u.pseudo}</h3>
+              {u.verified ? <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-success font-label text-label-sm"><BadgeCheck size={12} aria-hidden /> Vérifié</span> : null}
+              {u.role === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Organisateur</span>}
+              {u.role !== 'organizer' && u.account_type === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label text-label-sm">Organisateur (en attente)</span>}
+            </div>
+            <p className="font-body text-body-md text-on-surface">
+              {u.real_name ?? '—'} · <a className="text-primary underline" href={`tel:${u.phone}`}>{u.phone}</a>
+            </p>
+            <p className="font-body text-body-sm text-on-surface-variant tabular-nums">
+              Inscrit le {day(u.created_at)} · {u.events_count} partagé(s) · {u.going_count} J'y vais
+            </p>
+            <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
+              <SmallButton
+                tone={u.verified ? 'neutral' : 'good'}
+                icon={u.verified ? Ban : BadgeCheck}
+                onClick={() => act.mutate({ path: `users/${u.id}`, init: json({ verified: !u.verified }, 'PATCH'), done: u.verified ? 'Vérification retirée' : 'Compte vérifié' })}
+              >
+                {u.verified ? 'Retirer la vérification' : 'Marquer vérifié'}
+              </SmallButton>
+              <SmallButton
+                icon={Briefcase}
+                onClick={() => act.mutate({ path: `users/${u.id}`, init: json({ organizer: u.role !== 'organizer' }, 'PATCH'), done: u.role === 'organizer' ? 'Plus organisateur' : 'Organisateur activé' })}
+              >
+                {u.role === 'organizer' ? 'Retirer organisateur' : 'Rendre organisateur'}
+              </SmallButton>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function SearchBox({ value, onChange, placeholder }: { value: string; onChange: (v: string) => void; placeholder: string }) {
+  return (
+    <label className="relative flex items-center">
+      <Search size={18} className="absolute left-gutter-md text-on-surface-variant" aria-hidden />
+      <span className="sr-only">Rechercher</span>
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className="w-full min-h-[48px] pl-11 pr-gutter-md rounded-full bg-surface-container-lowest border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md" />
+    </label>
+  );
+}
+
+/* ---------- Shell ---------- */
+
+type TabId = 'overview' | 'organizers' | 'boosts' | 'reports' | 'events' | 'users';
+
+function Dashboard({ email }: { email: string }) {
+  const [tab, setTab] = useState<TabId>('overview');
+  const { data: stats } = useAdmin<Stats>('stats');
+  const qc = useQueryClient();
+  const tabs: { id: TabId; label: string; icon: LucideIcon; badge?: number }[] = [
+    { id: 'overview', label: "Vue d'ensemble", icon: LayoutDashboard },
+    { id: 'organizers', label: 'Organisateurs', icon: Briefcase, badge: stats?.pending_organizers },
+    { id: 'boosts', label: 'Promotions', icon: Megaphone, badge: stats?.pending_boosts },
+    { id: 'reports', label: 'Signalements', icon: Flag, badge: stats?.reports },
+    { id: 'events', label: 'Événements', icon: CalendarDays },
+    { id: 'users', label: 'Utilisateurs', icon: Users },
+  ];
+  const logout = async () => {
+    await request('/api/admin/logout', json({})).catch(() => {});
+    qc.clear();
+    window.location.reload();
+  };
+  const current = tabs.find((t) => t.id === tab)!;
+  return (
+    <div className="min-h-[100dvh] bg-surface">
+      <header className="sticky top-0 z-10 bg-surface-container-lowest border-b border-surface-container">
+        <div className="max-w-6xl mx-auto px-page-margin h-16 flex items-center gap-gutter-md">
+          <div className="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
+            <Utensils size={18} aria-hidden />
+          </div>
+          <span className="font-headline text-headline-sm text-on-surface">Mivadounuu <span className="text-primary">Admin</span></span>
+          <span className="ml-auto hidden sm:inline font-body text-body-sm text-on-surface-variant">{email}</span>
+          <button type="button" onClick={() => void logout()} className="inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full border border-outline-variant font-label text-label-md">
+            <LogOut size={16} aria-hidden /> Déconnexion
+          </button>
+        </div>
+        <nav aria-label="Sections" className="max-w-6xl mx-auto px-page-margin flex gap-gutter-xs overflow-x-auto no-scrollbar pb-gutter-sm">
+          {tabs.map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id)}
+              aria-current={tab === t.id ? 'page' : undefined}
+              className={cx('shrink-0 inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full font-label text-label-md', tab === t.id ? 'bg-primary text-on-primary' : 'text-on-surface-variant hover:bg-surface-container-low')}
+            >
+              <t.icon size={16} aria-hidden />
+              {t.label}
+              {t.badge ? <span className={cx('min-w-[20px] h-5 px-1 rounded-full text-label-sm flex items-center justify-center', tab === t.id ? 'bg-on-primary text-primary' : 'bg-primary text-on-primary')}>{t.badge}</span> : null}
+            </button>
+          ))}
+        </nav>
+      </header>
+      <main className="max-w-6xl mx-auto px-page-margin py-gutter-xl flex flex-col gap-gutter-lg">
+        <h1 className="font-headline text-headline-lg-mobile text-on-surface">{current.label}</h1>
+        {tab === 'overview' && <Overview go={setTab} />}
+        {tab === 'organizers' && <Organizers />}
+        {tab === 'boosts' && <Boosts />}
+        {tab === 'reports' && <Reports />}
+        {tab === 'events' && <Events />}
+        {tab === 'users' && <UsersTab />}
+      </main>
+    </div>
+  );
+}
+
+function Login({ onDone }: { onDone: () => void }) {
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [shown, setShown] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await request('/api/admin/login', json({ email, password }));
+      onDone();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Connexion impossible');
+      setBusy(false);
+    }
+  };
+  const input = 'w-full min-h-[48px] px-gutter-lg rounded-md bg-surface-container-lowest border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
+  return (
+    <div className="min-h-[100dvh] bg-surface flex items-center justify-center px-page-margin">
+      <form onSubmit={submit} className={cx(card, 'w-full max-w-sm p-gutter-xl flex flex-col gap-gutter-lg')}>
+        <div className="flex items-center gap-gutter-sm">
+          <div className="w-10 h-10 rounded-md bg-primary text-on-primary flex items-center justify-center">
+            <Utensils size={20} aria-hidden />
+          </div>
+          <h1 className="font-headline text-headline-sm text-on-surface">
+            Mivadounuu <span className="text-primary">Admin</span>
+          </h1>
+        </div>
+        <label className="flex flex-col gap-gutter-xs">
+          <span className="font-label text-label-md">Email</span>
+          <input type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} className={input} />
+        </label>
+        <label className="flex flex-col gap-gutter-xs">
+          <span className="font-label text-label-md">Mot de passe</span>
+          <span className="relative flex items-center">
+            <input type={shown ? 'text' : 'password'} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} className={cx(input, 'pr-14')} />
+            <button type="button" onClick={() => setShown((s) => !s)} aria-label={shown ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} className="absolute right-1 w-11 h-11 rounded-full flex items-center justify-center text-on-surface-variant">
+              {shown ? <EyeOff size={20} aria-hidden /> : <Eye size={20} aria-hidden />}
+            </button>
+          </span>
+        </label>
+        {error && (
+          <p role="alert" className="font-body text-body-md text-error">
+            {error}
+          </p>
+        )}
+        <PrimaryButton type="submit" loading={busy} disabled={busy}>
+          Se connecter
+        </PrimaryButton>
+        <a href="/" className="text-center font-label text-label-md text-on-surface-variant underline">
+          Retour à l'app
+        </a>
+      </form>
+    </div>
+  );
+}
+
+export default function AdminApp() {
+  const qc = useQueryClient();
+  const me = useQuery({ queryKey: ['admin', 'me'], queryFn: () => request<{ email: string }>('/api/admin/me'), retry: false });
+  return (
+    <>
+      {me.isPending ? (
+        <Loading />
+      ) : me.data ? (
+        <Dashboard email={me.data.email} />
+      ) : me.error?.message.includes('configurée') ? (
+        <div className="min-h-[100dvh] flex items-center justify-center p-page-margin">
+          <Empty text="L'administration n'est pas encore configurée sur ce serveur (ADMIN_EMAIL et ADMIN_PASSWORD_HASH manquants)." />
+        </div>
+      ) : (
+        <Login onDone={() => void qc.invalidateQueries({ queryKey: ['admin'] })} />
+      )}
+      <Toaster position="top-center" />
+    </>
+  );
+}

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ArrowLeft, CalendarDays, CircleCheck, ExternalLink, MapPin, MessageCircle, PartyPopper, Send, Share2, Users, Utensils, UtensilsCrossed } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CalendarDays, CircleCheck, ExternalLink, MapPin, MessageCircle, PartyPopper, Send, Share2, Star, Users, Utensils, UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { EventMiniMap } from '../components/AppMap';
 import { Avatar, AvatarStack, CertaintyLabel, EmptyState, IconButton, PrimaryButton, Spinner, Tag, TopBar, cx } from '../components/ui';
@@ -122,6 +122,11 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
               <Utensils size={14} aria-hidden />
               Nourriture gratuite
             </Tag>
+            {Boolean(Number(event.featured)) && (
+              <Tag className="bg-primary text-on-primary">
+                <Star size={14} aria-hidden />À la une
+              </Tag>
+            )}
           </div>
         </div>
 
@@ -138,7 +143,15 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
               </span>
               <div className="flex flex-col min-w-0">
                 <span className="font-title text-title-md text-on-surface">{formatWhen(event)}</span>
-                <span className="font-body text-body-sm text-on-surface-variant">Partagé {ago(event.created_at)}</span>
+                <span className="font-body text-body-sm text-on-surface-variant">
+                  Partagé {event.host_name ? `par ${event.host_name} ` : ''}
+                  {ago(event.created_at)}
+                </span>
+                {Boolean(Number(event.host_organizer)) && (
+                  <span className="inline-flex items-center gap-1 font-label text-label-md text-success">
+                    <BadgeCheck size={15} aria-hidden /> Organisateur vérifié
+                  </span>
+                )}
               </div>
             </div>
             <div className="flex items-center gap-gutter-md">

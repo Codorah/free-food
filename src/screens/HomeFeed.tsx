@@ -118,6 +118,8 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
     return { today: rankToday(split.today, now), later: split.later };
   }, [visible, now]);
   const laterCount = later.reduce((n, g) => n + g.items.length, 0);
+  // Boosted events still to come, shown in the ad slots in turn.
+  const featured = useMemo(() => [...today, ...later.flatMap((g) => g.items)].filter((e) => Boolean(Number(e.featured))), [today, later]);
 
   const askLocation = async () => {
     const c = await loc.locate();
@@ -242,7 +244,14 @@ export default function HomeFeed({ filters, setFilters, onOpenFilters, onOpenEve
                       {day.items.map((e, i) => (
                         <Fragment key={e.id}>
                           <EventCard event={e} from={loc.coords} onOpen={onOpenEvent} headingLevel={4} />
-                          {adAfter(start + i, laterCount) && <AdSlot slot={`accueil-${(start + i + 1) / AD_EVERY}`} />}
+                          {adAfter(start + i, laterCount) && (
+                            <AdSlot
+                              slot={`accueil-${(start + i + 1) / AD_EVERY}`}
+                              event={featured.length ? featured[((start + i + 1) / AD_EVERY - 1) % featured.length] : undefined}
+                              from={loc.coords}
+                              onOpen={onOpenEvent}
+                            />
+                          )}
                         </Fragment>
                       ))}
                     </div>
