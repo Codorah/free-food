@@ -74,7 +74,15 @@ export default async (req: any, res: any) => {
   try {
     app = await appPromise;
   } catch {
-    // Database unreachable at start-up: answer cleanly, and try again on the next request.
+    // First connection failed (cold start, network blip): try once more right away.
+    appPromise = createServer();
+    appPromise.catch(() => {});
+    try {
+      app = await appPromise;
+      return app(req, res);
+    } catch {
+      /* still down: answer cleanly, the next request tries again */
+    }
     appPromise = createServer();
     appPromise.catch(() => {});
     res.statusCode = 503;

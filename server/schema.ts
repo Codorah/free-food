@@ -101,8 +101,10 @@ const LATER_COLUMNS: [table: string, column: string, definition: string][] = [
 export async function ensureSchema(db: Db): Promise<void> {
   if (db.dialect === 'pg') {
     // Fail fast with a clear message if the migration was never applied.
-    await db.get('SELECT 1 FROM events LIMIT 1').catch((err) => {
-      throw new Error(`La base Postgres n'a pas les tables de Mivadounuu (appliquer supabase/migrations) : ${err.message}`);
+    await db.get('SELECT 1 AS x FROM events LIMIT 1').catch((err) => {
+      // 42P01 = table missing: the migration was never applied. Anything else (network…) is passed on as is.
+      if (err?.code === '42P01') throw new Error("La base Postgres n'a pas les tables de Mivadounuu : appliquer supabase/migrations.");
+      throw err;
     });
     return;
   }

@@ -68,8 +68,23 @@ pg.types.setTypeParser(1114, (v) => sqliteTime(`${v}Z`)); // timestamp
 
 type Queryable = Pick<pg.Pool, 'query'>;
 
+/** The connection itself failed (asleep serverless instance, network blip): the query never ran. */
+export function isConnectionError(err: unknown): boolean {
+  const e = err as { code?: string; message?: string } | null;
+  return Boolean(e && (['ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'EPIPE', '57P01'].includes(e.code ?? '') || /Connection terminated|timeout exceeded when trying to connect|connection timeout/i.test(e.message ?? '')));
+}
+
 function pgOver(q: Queryable, pool: pg.Pool | null): Db {
-  const query = async (sql: string, params: unknown[]) => q.query(toPgPlaceholders(sql), params);
+  const query = async (sql: string, params: unknown[]) => {
+    const text = toPgPlaceholders(sql);
+    try {
+      return await q.query(text, params);
+    } catch (err) {
+      // Outside a transaction only, and only once: a fresh connection from the pool.
+      if (!pool || !isConnectionError(err)) throw err;
+      return q.query(text, params);
+    }
+  };
   return {
     dialect: 'pg',
     get: async (sql, ...p) => (await query(sql, p)).rows[0],
