@@ -1,6 +1,6 @@
 import { addDays, differenceInCalendarDays, differenceInMinutes, format, isSameDay, startOfDay } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { GraduationCap, HandHeart, Heart, Laptop, PartyPopper, type LucideIcon } from 'lucide-react';
+import { GraduationCap, HandHeart, Laptop, PartyPopper, type LucideIcon } from 'lucide-react';
 import type { Reaction } from './community';
 
 export type Certainty = 'confirmed' | 'probable' | 'unknown';
@@ -26,6 +26,11 @@ export interface EventSummary {
   featured?: number | boolean;
   /** Shared by a validated organizer. */
   host_organizer?: number | boolean | null;
+  /** Free, but you must sign up before coming. */
+  registration_required?: number | boolean;
+  registration_url?: string | null;
+  registration_info?: string | null;
+  registration_deadline?: string | null; // YYYY-MM-DD
 }
 
 export interface EventComment {
@@ -47,7 +52,7 @@ export interface EventDetail extends EventSummary {
 
 /* ---------- Categories ---------- */
 
-export type CategoryId = 'mariage' | 'tech' | 'fete' | 'campus' | 'communaute';
+export type CategoryId = 'tech' | 'fete' | 'campus' | 'communaute';
 
 export interface Category {
   id: CategoryId;
@@ -58,7 +63,6 @@ export interface Category {
 }
 
 export const CATEGORIES: Category[] = [
-  { id: 'mariage', label: 'Mariage', plural: 'Mariages', icon: Heart, image: '/images/event_wedding.jpg' },
   { id: 'tech', label: 'Event tech', plural: 'Tech', icon: Laptop, image: '/images/event_tech.jpg' },
   { id: 'fete', label: 'Fête', plural: 'Fêtes', icon: PartyPopper, image: '/images/event_party.jpg' },
   { id: 'campus', label: 'Campus', plural: 'Campus', icon: GraduationCap, image: '/images/event_campus.jpg' },
@@ -70,15 +74,46 @@ const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, 
 export function categoryOf(type: string | null | undefined): Category {
   const t = normalize(type ?? '');
   const find = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)!;
-  if (/mariage|wedding|dot|noce/.test(t)) return find('mariage');
   if (/tech|conf|hackathon|meetup|devfest|atelier|workshop|startup/.test(t)) return find('tech');
-  if (/fete|party|anniv|soiree|concert|bapteme/.test(t)) return find('fete');
+  // « Mariage » n'est plus une catégorie : les mariages déjà publiés sont rangés avec les fêtes.
+  if (/fete|party|anniv|soiree|concert|bapteme|mariage|wedding|dot|noce/.test(t)) return find('fete');
   if (/campus|univ|etudiant|ecole|lycee/.test(t)) return find('campus');
   return find('communaute');
 }
 
 export const eventImage = (e: Pick<EventSummary, 'poster_url' | 'type'>) =>
   e.poster_url || categoryOf(e.type).image;
+
+/* ---------- Registration ---------- */
+
+export interface Registration {
+  url: string | null;
+  info: string | null;
+  /** "ven. 18 déc." (read inside a sentence), or null when there is no deadline. */
+  deadline: string | null;
+  /** The deadline has passed (it is included: the whole day is still open). */
+  closed: boolean;
+}
+
+type WithRegistration = Pick<EventSummary, 'registration_required' | 'registration_url' | 'registration_info' | 'registration_deadline'>;
+
+/** « forms.gle/abc » or « wa.me/228… » → https://…; anything else is kept as typed (the server checks it). */
+export const toLink = (raw: string) => {
+  const s = raw.trim();
+  return s && !/^[a-z][a-z0-9+.-]*:/i.test(s) && /^[\w-]+(\.[\w-]+)+(\/|$)/.test(s) ? `https://${s}` : s;
+};
+export const isWebLink = (s: string) => /^https?:\/\/[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/i.test(s);
+
+export function registrationOf(e: WithRegistration, now = new Date()): Registration | null {
+  if (!e.registration_required) return null;
+  const dl = e.registration_deadline ? eventDate({ date: e.registration_deadline, time: '00:00' }) : null;
+  return {
+    url: e.registration_url || null,
+    info: e.registration_info || null,
+    deadline: dl ? format(dl, 'EEE d MMM', { locale: fr }) : null,
+    closed: dl != null && differenceInCalendarDays(dl, now) < 0,
+  };
+}
 
 /* ---------- Food certainty ---------- */
 

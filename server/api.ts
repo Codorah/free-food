@@ -135,11 +135,14 @@ export async function registerApi(
     const check = validateEvent(req.body, photos.isOurs);
     if ('error' in check) return res.status(400).json({ error: check.error });
     const { name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url } = check.value;
+    const r = check.value;
     try {
       const id = await db.insert(
-        `INSERT INTO events (name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url, reporter_email)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO events (name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url, reporter_email,
+            registration_required, registration_url, registration_info, registration_deadline)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         name, location, latitude, longitude, date, time, type || 'Divers', food_certainty || 'unknown', description ?? null, poster_url ?? null, req.userId,
+        r.registration_required ? 1 : 0, r.registration_url, r.registration_info, r.registration_deadline,
       );
       res.json({ id });
     } catch (err: any) {
@@ -235,6 +238,11 @@ interface EventInput {
   food_certainty: string;
   description: string | null;
   poster_url: string | null;
+  /** Free, but you must sign up first (form, WhatsApp, on site…). */
+  registration_required: boolean;
+  registration_url: string | null;
+  registration_info: string | null;
+  registration_deadline: string | null;
 }
 
 export function validateEvent(body: unknown, isOurPhoto: (url: string) => boolean = (url) => /^\/uploads\/[\w-]+\.[a-z]+$/.test(url)): { value: EventInput } | { error: string } {
@@ -255,6 +263,8 @@ export function validateEvent(body: unknown, isOurPhoto: (url: string) => boolea
   if (description.length > 1000) return { error: 'La description doit faire 1000 caractères maximum.' };
   const poster = str(b.poster_url);
   if (poster && !isOurPhoto(poster)) return { error: 'Photo invalide.' };
+  const registration = validateRegistration(b, date);
+  if ('error' in registration) return registration;
   return {
     value: {
       name,
@@ -267,6 +277,35 @@ export function validateEvent(body: unknown, isOurPhoto: (url: string) => boolea
       food_certainty: CERTAINTIES.includes(food) ? food : 'unknown',
       description: description || null,
       poster_url: poster || null,
+      ...registration.value,
     },
   };
+}
+
+/** Only real web pages (http/https with a host): never javascript: or other schemes. */
+function webLink(raw: string): string | null {
+  try {
+    const u = new URL(raw);
+    return (u.protocol === 'https:' || u.protocol === 'http:') && u.hostname.includes('.') ? u.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+type RegistrationInput = Pick<EventInput, 'registration_required' | 'registration_url' | 'registration_info' | 'registration_deadline'>;
+
+function validateRegistration(b: Record<string, unknown>, eventDate: string): { value: RegistrationInput } | { error: string } {
+  const none: RegistrationInput = { registration_required: false, registration_url: null, registration_info: null, registration_deadline: null };
+  if (b.registration_required !== true) return { value: none };
+  const str = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const rawUrl = str(b.registration_url);
+  const url = rawUrl ? webLink(rawUrl) : null;
+  if (rawUrl && (!url || rawUrl.length > 300)) return { error: "Le lien d'inscription doit être une adresse web complète (https://…)." };
+  const info = str(b.registration_info);
+  if (info.length > 300) return { error: "Les infos d'inscription doivent faire 300 caractères maximum." };
+  if (!url && !info) return { error: "Indique comment s'inscrire : un lien ou une explication." };
+  const deadline = str(b.registration_deadline);
+  if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return { error: "Date limite d'inscription invalide." };
+  if (deadline && deadline > eventDate) return { error: "La date limite d'inscription doit être avant l'événement." };
+  return { value: { registration_required: true, registration_url: url, registration_info: info || null, registration_deadline: deadline || null } };
 }

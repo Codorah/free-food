@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nowBadge, rankToday, splitFeed } from './events.ts';
+import { CATEGORIES, categoryOf, isWebLink, nowBadge, rankToday, registrationOf, splitFeed, toLink } from './events.ts';
 
 const now = new Date(2026, 11, 17, 18, 0);
 const at = (time: string | null) => ({ date: '2026-12-17', time });
@@ -60,4 +60,34 @@ test('splitFeed : sans heure va dans « aujourd’hui », « Demain » franchit 
   const endOfMonth = new Date(2026, 11, 31, 10, 0);
   const { later } = splitFeed([{ id: 2, date: '2027-01-01', time: '12:00' }], endOfMonth);
   assert.deepEqual(later.map((d) => d.label), ['Demain']);
+});
+
+test('« Mariage » ne fait plus partie des catégories ; les anciens mariages passent en Fête', () => {
+  assert.ok(!CATEGORIES.some((c) => (c.id as string) === 'mariage'));
+  assert.equal(categoryOf('Mariage').id, 'fete');
+  assert.equal(categoryOf('Dot de Kafui').id, 'fete');
+  assert.equal(categoryOf('Event tech').id, 'tech');
+});
+
+test('registrationOf : entrée libre, inscription ouverte, inscriptions closes', () => {
+  const base = { date: '2026-12-20', time: '18:00' };
+  assert.equal(registrationOf({ ...base, registration_required: 0 }, now), null);
+  const open = registrationOf({ ...base, registration_required: 1, registration_url: 'https://forms.gle/x', registration_deadline: '2026-12-18' }, now);
+  assert.deepEqual(open, { url: 'https://forms.gle/x', info: null, closed: false, deadline: 'ven. 18 déc.' });
+  // La date limite est incluse : le 18 au soir on peut encore s'inscrire.
+  assert.equal(registrationOf({ ...base, registration_required: 1, registration_info: 'Sur place', registration_deadline: '2026-12-18' }, new Date(2026, 11, 18, 23, 0))!.closed, false);
+  assert.equal(registrationOf({ ...base, registration_required: 1, registration_info: 'Sur place', registration_deadline: '2026-12-16' }, now)!.closed, true);
+  assert.equal(registrationOf({ ...base, registration_required: true, registration_info: 'Sur place' }, now)!.deadline, null);
+});
+
+test('toLink / isWebLink : on complète les liens tapés sans https, on refuse le reste', () => {
+  assert.equal(toLink(' forms.gle/abc '), 'https://forms.gle/abc');
+  assert.equal(toLink('wa.me/22890000000'), 'https://wa.me/22890000000');
+  assert.equal(toLink('https://lu.ma/x'), 'https://lu.ma/x');
+  assert.equal(toLink('javascript:alert(1)'), 'javascript:alert(1)');
+  assert.equal(toLink('Envoie un SMS'), 'Envoie un SMS');
+  assert.ok(isWebLink(toLink('forms.gle/abc')));
+  assert.ok(!isWebLink('javascript:alert(1)'));
+  assert.ok(!isWebLink('Envoie un SMS'));
+  assert.ok(!isWebLink('https://'));
 });

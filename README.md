@@ -6,7 +6,7 @@
 
 **Découvre les événements où tu peux manger gratuitement à Lomé.**
 
-Mariages, events tech, fêtes de quartier, campus : la communauté signale les repas partagés,
+Events tech, fêtes de quartier, campus, repas d’asso : la communauté signale les repas partagés,
 tu vois ce qui se passe près de toi et tu y vas.
 
 </div>

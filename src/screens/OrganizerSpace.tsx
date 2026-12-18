@@ -88,7 +88,7 @@ function RequestForm() {
       </label>
       <label className="flex flex-col gap-gutter-xs">
         <span className="font-label text-label-md">Ce que tu organises</span>
-        <input value={kind} onChange={(e) => setKind(e.target.value)} maxLength={40} className={inputCls} placeholder="Mariages, events tech, association…" />
+        <input value={kind} onChange={(e) => setKind(e.target.value)} maxLength={40} className={inputCls} placeholder="Events tech, fêtes, association…" />
       </label>
       <label className="flex flex-col gap-gutter-xs">
         <span className="font-label text-label-md">Contact (facultatif)</span>

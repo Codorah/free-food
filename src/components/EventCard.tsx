@@ -1,4 +1,4 @@
-import { BadgeCheck, Clock, MapPin, Star } from 'lucide-react';
+import { BadgeCheck, ClipboardList, Clock, MapPin, Star } from 'lucide-react';
 import { categoryOf, eventDistance, eventImage, formatKm, formatWhen, type Coords, type EventSummary } from '../lib/events';
 import { AvatarStack, CertaintyLabel, Tag, cx } from './ui';
 
@@ -43,6 +43,12 @@ export default function EventCard({
         {Boolean(Number(event.featured)) && (
           <Tag className="absolute bottom-gutter-sm left-gutter-sm bg-primary text-on-primary">
             <Star size={14} aria-hidden />À la une
+          </Tag>
+        )}
+        {Boolean(Number(event.registration_required)) && (
+          <Tag tone="white" className="absolute bottom-gutter-sm right-gutter-sm">
+            <ClipboardList size={14} aria-hidden />
+            Sur inscription
           </Tag>
         )}
       </div>

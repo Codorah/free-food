@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Bell, Briefcase, ChevronDown, Clock, Loader2, MapPin, MessageCircle, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
+import { Bell, Briefcase, ChevronDown, ClipboardList, Clock, Loader2, MapPin, MessageCircle, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
 import toast from 'react-hot-toast';
 import AdSlot from '../components/AdSlot';
 import EventCard from '../components/EventCard';
@@ -108,6 +108,12 @@ function NowCard({ event, from, now, onOpen }: { event: EventSummary; from: Coor
             {km}
           </Tag>
         )}
+        {Boolean(Number(event.registration_required)) && (
+          <Tag tone="white" className="absolute bottom-gutter-sm left-gutter-sm">
+            <ClipboardList size={14} aria-hidden />
+            Sur inscription
+          </Tag>
+        )}
       </div>
       <div className="flex flex-col gap-gutter-xs px-gutter-xs pb-gutter-xs">
         <h3 className="font-title text-title-md text-on-surface line-clamp-2">{event.name}</h3>
@@ -187,7 +193,7 @@ export default function HomeFeed({
             type="search"
             value={filters.search}
             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-            placeholder="Jollof, mariage, Tokoin…"
+            placeholder="Jollof, DevFest, Tokoin…"
             className="w-full min-h-[48px] pl-11 pr-gutter-lg rounded-full bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md"
           />
         </label>
@@ -254,7 +260,7 @@ export default function HomeFeed({
             <EmptyState
               icon={UtensilsCrossed}
               title="Pas encore de repas prévu"
-              text="Tu connais un mariage, une fête ou un event tech où on mange gratuitement ? Préviens la communauté !"
+              text="Tu connais une fête, un event tech ou un repas partagé où on mange gratuitement ? Préviens la communauté !"
               action={
                 <PrimaryButton icon={Plus} className="w-auto min-h-[44px]" onClick={onShare}>
                   Partager un événement

@@ -55,7 +55,7 @@ function PasswordInput({ value, onChange, autoComplete }: { value: string; onCha
   );
 }
 
-const ORG_KINDS = ['Mariage', 'Event tech', 'Fête', 'Campus', 'Association', 'Entreprise', 'Église / communauté', 'Autre'];
+const ORG_KINDS = ['Event tech', 'Fête', 'Campus', 'Association', 'Entreprise', 'Église / communauté', 'Autre'];
 
 function Choice({ icon: Icon, title, text, selected, onSelect }: { icon: LucideIcon; title: string; text: string; selected: boolean; onSelect: () => void }) {
   return (
@@ -188,7 +188,7 @@ export default function AuthScreen({
               <legend className="font-label text-label-md text-on-surface mb-gutter-sm">Tu viens pour…</legend>
               <div role="radiogroup" aria-label="Type de compte" className="flex gap-gutter-sm">
                 <Choice icon={Utensils} title="Trouver des repas" text="Voir où manger gratuitement et y aller." selected={accountType === 'user'} onSelect={() => setAccountType('user')} />
-                <Choice icon={Briefcase} title="Organiser des événements" text="Mariages, events, associations…" selected={accountType === 'organizer'} onSelect={() => setAccountType('organizer')} />
+                <Choice icon={Briefcase} title="Organiser des événements" text="Events tech, fêtes, associations…" selected={accountType === 'organizer'} onSelect={() => setAccountType('organizer')} />
               </div>
             </fieldset>
           )}
@@ -220,7 +220,7 @@ export default function AuthScreen({
                       maxLength={80}
                       required
                       autoComplete="organization"
-                      placeholder="Ex. CUBE Lomé, Mariages Afi & Koffi"
+                      placeholder="Ex. CUBE Lomé, Association des étudiants"
                       className={inputCls}
                     />
                   </Field>

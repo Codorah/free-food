@@ -79,6 +79,10 @@ export interface NewEvent {
   longitude: number;
   description: string | null;
   food_certainty: string;
+  registration_required: boolean;
+  registration_url: string | null;
+  registration_info: string | null;
+  registration_deadline: string | null;
   photo: File | null;
 }
 

@@ -114,7 +114,7 @@ export default function Agenda({ initialTab = 'going', onOpenEvent, onFind, onSh
             <EmptyState
               icon={HandHeart}
               title="Tu n'as encore rien partagé"
-              text="Un mariage, une fête ou un meetup avec des plats en trop ? Préviens le quartier en quelques secondes."
+              text="Une fête, un meetup ou un repas d’asso avec des plats en trop ? Préviens le quartier en quelques secondes."
               action={<PrimaryButton icon={Plus} className="w-auto min-h-[44px]" onClick={onShare}>Partager un événement</PrimaryButton>}
             />
           )
@@ -136,7 +136,10 @@ export default function Agenda({ initialTab = 'going', onOpenEvent, onFind, onSh
                       <span className="font-body text-body-sm text-on-surface-variant tabular-nums">{formatTime(e)}</span>
                     </div>
                     <h3 className="font-title text-title-md text-on-surface truncate">{e.name}</h3>
-                    <p className="font-body text-body-sm text-on-surface-variant truncate">{e.location}</p>
+                    <p className="font-body text-body-sm text-on-surface-variant truncate">
+                      {Boolean(Number(e.registration_required)) && <span className="font-label text-label-md text-secondary">Sur inscription · </span>}
+                      {e.location}
+                    </p>
                   </div>
                 </button>
               ))}

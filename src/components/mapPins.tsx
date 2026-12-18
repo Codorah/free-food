@@ -17,10 +17,8 @@ export function eventPin(type: string | null, going: number, selected: boolean) 
   const cat = categoryOf(type);
   const style = selected
     ? 'background:#a73300;color:#ffefeb;border:2px solid #fff;transform:scale(1.08);'
-    : cat.id === 'mariage'
-      ? 'background:#ffc885;color:#663f00;border:2px solid #fff;'
-      : 'background:#fff;color:#312e2a;border:1px solid #b2aca6;';
-  const iconColor = selected || cat.id === 'mariage' ? 'currentColor' : '#a73300';
+    : 'background:#fff;color:#312e2a;border:1px solid #b2aca6;';
+  const iconColor = selected ? 'currentColor' : '#a73300';
   return L.divIcon({
     className: 'mivadounuu-pin',
     html: `<div style="${style}display:inline-flex;align-items:center;gap:4px;padding:4px 10px;border-radius:9999px;box-shadow:0 6px 16px rgba(49,46,42,.18);font:600 12px/16px 'Instrument Sans',sans-serif;white-space:nowrap;transition:transform .12s ease-out">${svg(
@@ -71,10 +69,10 @@ export interface GoogleSvgIconSpec {
 /** Pill marker icon for Google Maps Marker (no Map ID required). */
 export function eventGooglePin(type: string | null, going: number, selected: boolean): GoogleSvgIconSpec {
   const cat = categoryOf(type);
-  const bg = selected ? '#a73300' : cat.id === 'mariage' ? '#ffc885' : '#ffffff';
-  const fg = selected ? '#ffefeb' : cat.id === 'mariage' ? '#663f00' : '#312e2a';
-  const iconColor = selected || cat.id === 'mariage' ? fg : '#a73300';
-  const border = selected || cat.id === 'mariage' ? '#ffffff' : '#b2aca6';
+  const bg = selected ? '#a73300' : '#ffffff';
+  const fg = selected ? '#ffefeb' : '#312e2a';
+  const iconColor = selected ? fg : '#a73300';
+  const border = selected ? '#ffffff' : '#b2aca6';
   const label = String(going);
   const width = Math.max(58, 36 + label.length * 8);
   const height = 30;

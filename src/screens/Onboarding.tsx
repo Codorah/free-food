@@ -30,7 +30,7 @@ const SLIDES: Slide[] = [
     title: 'Partage',
     text: 'Un buffet, des plats en trop\u00A0? Crée un événement en quelques secondes.',
     image: '/images/event_wedding.jpg',
-    alt: 'Un buffet de mariage avec des plats togolais',
+    alt: 'Un buffet avec des plats togolais',
   },
 ];
 

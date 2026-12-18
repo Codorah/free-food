@@ -13,15 +13,15 @@
     "reporter_email": "orga@cube-lome.tg"
   },
   {
-    "name": "Mariage de Koffi & Afi, buffet ouvert",
+    "name": "Anniversaire de Koffi, buffet ouvert sur la plage",
     "location": "Plage de Baguida, Lomé",
     "latitude": 6.1572,
     "longitude": 1.3265,
     "day_offset": 2,
     "time": "13:00",
-    "type": "Mariage",
+    "type": "Fête",
     "food_certainty": "probable",
-    "description": "La famille a prévu large : riz jollof, poisson braisé, ablo. Les voisins sont les bienvenus après la cérémonie, demandez Tante Ama à l'entrée.",
+    "description": "La famille a prévu large : riz jollof, poisson braisé, ablo. Les voisins sont les bienvenus après le gâteau, demandez Tante Ama à l'entrée.",
     "poster_url": null,
     "reporter_email": "afiwa@example.com"
   },

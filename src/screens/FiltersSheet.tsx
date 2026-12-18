@@ -112,7 +112,7 @@ export default function FiltersSheet({ initial, onApply, onClose }: { initial: F
                   onClick={() => toggleType(c.id)}
                   className={cx(
                     'flex items-center gap-gutter-sm min-h-[48px] px-gutter-md rounded-md border font-label text-label-md transition duration-120 ease-state active:scale-[0.98]',
-                    i === CATEGORIES.length - 1 && 'col-span-2',
+                    CATEGORIES.length % 2 === 1 && i === CATEGORIES.length - 1 && 'col-span-2',
                     on ? 'bg-secondary-container text-on-secondary-container border-secondary-container' : 'bg-surface-container-lowest text-on-surface border-outline-variant',
                   )}
                 >

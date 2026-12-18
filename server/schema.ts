@@ -126,6 +126,10 @@ const LATER_COLUMNS: [table: string, column: string, definition: string][] = [
   ['reports', 'target_id', 'INTEGER'],
   ['comments', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
   ['chat_messages', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
+  ['events', 'registration_required', 'INTEGER NOT NULL DEFAULT 0'],
+  ['events', 'registration_url', 'TEXT'],
+  ['events', 'registration_info', 'TEXT'],
+  ['events', 'registration_deadline', 'TEXT'],
 ];
 
 export async function ensureSchema(db: Db): Promise<void> {

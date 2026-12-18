@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { addDays, format } from 'date-fns';
-import { ArrowLeft, ArrowRight, CalendarDays, ImagePlus, LocateFixed, MapPin, Send, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, ClipboardList, DoorOpen, ImagePlus, LocateFixed, MapPin, Send, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { LocationPickerMap } from '../components/AppMap';
 import { Chip, PrimaryButton, cx } from '../components/ui';
 import { NEED_ACCOUNT, useCreateEvent } from '../lib/api';
-import { CATEGORIES, CERTAINTY, formatWhen, type CategoryId, type Certainty, type Coords } from '../lib/events';
+import { CATEGORIES, CERTAINTY, formatWhen, isWebLink, toLink, type CategoryId, type Certainty, type Coords } from '../lib/events';
 import { useLocation } from '../lib/location';
 
 const inputCls =
@@ -40,11 +40,11 @@ const STEPS = [
   { title: "C'est quoi\u00A0?", text: 'Le type de repas et un titre clair.' },
   { title: "C'est quand\u00A0?", text: 'Le jour et l’heure où on peut venir manger.' },
   { title: "C'est où\u00A0?", text: "Place l'épingle et ajoute un repère que tout le monde connaît." },
-  { title: 'Et à manger\u00A0?', text: 'Dis ce qu’il y a et si tu en es sûr.' },
+  { title: 'Et à manger\u00A0?', text: 'Dis ce qu’il y a, si tu en es sûr et s’il faut s’inscrire.' },
 ];
 const LAST = STEPS.length - 1;
 
-type Errors = Partial<Record<'name' | 'date' | 'time' | 'address', string>>;
+type Errors = Partial<Record<'name' | 'date' | 'time' | 'address' | 'registration' | 'regUrl' | 'regDeadline', string>>;
 
 export default function CreateEvent({ onCreated }: { onCreated: (id: number) => void }) {
   const loc = useLocation();
@@ -57,7 +57,7 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
   const [[step, dir], setStep] = useState<[number, number]>([0, 1]);
   const [photo, setPhoto] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
-  const [type, setType] = useState<CategoryId>('mariage');
+  const [type, setType] = useState<CategoryId>('fete');
   const [name, setName] = useState('');
   const [date, setDate] = useState(() => ymd(new Date()));
   const [time, setTime] = useState(nextHour);
@@ -65,6 +65,10 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
   const [address, setAddress] = useState('');
   const [description, setDescription] = useState('');
   const [certainty, setCertainty] = useState<Certainty>('confirmed');
+  const [registration, setRegistration] = useState(false);
+  const [regUrl, setRegUrl] = useState('');
+  const [regInfo, setRegInfo] = useState('');
+  const [regDeadline, setRegDeadline] = useState('');
   const [errors, setErrors] = useState<Errors>({});
 
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
@@ -82,6 +86,12 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
       if (!time) e.time = 'Choisis une heure.';
     }
     if (s === 2 && !address.trim()) e.address = 'Indique le lieu ou un repère connu.';
+    if (s === 3 && registration) {
+      const url = toLink(regUrl);
+      if (url && !isWebLink(url)) e.regUrl = 'Colle un lien complet, par exemple https://forms.gle/…';
+      else if (!url && !regInfo.trim()) e.registration = 'Ajoute le lien ou explique comment s’inscrire.';
+      if (regDeadline && regDeadline > date) e.regDeadline = 'La date limite doit être avant l’événement.';
+    }
     return e;
   };
 
@@ -109,12 +119,12 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
 
   const publish = () => {
     // Re-check every step: a step could have been skipped with the back button.
-    for (let s = 0; s < LAST; s++) {
+    for (let s = 0; s <= LAST; s++) {
       const e = validate(s);
       if (Object.keys(e).length) {
         setErrors(e);
         goTo(s);
-        return toast.error('Il manque quelques infos.');
+        return toast.error('Il manque quelques infos.', { id: 'missing-info' });
       }
     }
     create.mutate(
@@ -128,6 +138,10 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
         longitude: coords.lng,
         description: description.trim() || null,
         food_certainty: certainty,
+        registration_required: registration,
+        registration_url: registration ? toLink(regUrl) || null : null,
+        registration_info: registration ? regInfo.trim() || null : null,
+        registration_deadline: registration ? regDeadline || null : null,
         photo,
       },
       {
@@ -226,7 +240,7 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     maxLength={80}
-                    placeholder="Ex. Mariage de Koffi & Afi, buffet ouvert"
+                    placeholder="Ex. DevFest Lomé, buffet après les talks"
                     className={cx(inputCls, errors.name && 'border-error')}
                   />
                 </Field>
@@ -316,6 +330,86 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                   </div>
                 </Field>
 
+                <Field label="Pour venir" error={errors.registration}>
+                  <div className="grid grid-cols-2 gap-gutter-sm" role="radiogroup" aria-label="Faut-il s'inscrire ?">
+                    {[
+                      { on: false, icon: DoorOpen, label: 'Entrée libre', hint: 'On vient, c’est tout' },
+                      { on: true, icon: ClipboardList, label: 'Sur inscription', hint: 'Gratuit, mais il faut s’inscrire' },
+                    ].map((o) => {
+                      const on = registration === o.on;
+                      return (
+                        <button
+                          key={o.label}
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          onClick={() => {
+                            setRegistration(o.on);
+                            setErrors((e) => ({ ...e, registration: undefined, regUrl: undefined, regDeadline: undefined }));
+                          }}
+                          className={cx(
+                            'flex flex-col items-start gap-1 p-gutter-md rounded-md border text-left transition duration-120 active:scale-[0.98]',
+                            on ? 'bg-secondary-container border-secondary-container text-on-secondary-container' : 'bg-surface-container-lowest border-outline-variant text-on-surface',
+                          )}
+                        >
+                          <span className="flex items-center gap-1.5 font-label text-label-md">
+                            <o.icon size={16} aria-hidden />
+                            {o.label}
+                          </span>
+                          <span className="font-body text-body-sm text-on-surface-variant leading-tight">{o.hint}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </Field>
+
+                {registration && (
+                  <div className="flex flex-col gap-gutter-md p-gutter-md rounded-xl bg-surface-container-low border border-surface-container">
+                    <Field label="Lien pour s'inscrire" error={errors.regUrl}>
+                      <input
+                        type="url"
+                        inputMode="url"
+                        autoCapitalize="off"
+                        autoCorrect="off"
+                        value={regUrl}
+                        onChange={(e) => {
+                          setRegUrl(e.target.value);
+                          setErrors((er) => ({ ...er, regUrl: undefined, registration: undefined }));
+                        }}
+                        maxLength={300}
+                        placeholder="Formulaire, site, lien WhatsApp…"
+                        className={cx(inputCls, errors.regUrl && 'border-error')}
+                      />
+                    </Field>
+                    <Field label="Ou explique comment (facultatif si tu as mis un lien)">
+                      <textarea
+                        rows={2}
+                        value={regInfo}
+                        onChange={(e) => {
+                          setRegInfo(e.target.value);
+                          setErrors((er) => ({ ...er, registration: undefined }));
+                        }}
+                        maxLength={300}
+                        placeholder="Ex. Envoie ton nom par SMS au 90 00 00 00"
+                        className={cx(inputCls, 'resize-none')}
+                      />
+                    </Field>
+                    <Field label="Date limite (facultatif)" error={errors.regDeadline}>
+                      <input
+                        type="date"
+                        value={regDeadline}
+                        min={today}
+                        max={date || undefined}
+                        onChange={(e) => {
+                          setRegDeadline(e.target.value);
+                          setErrors((er) => ({ ...er, regDeadline: undefined }));
+                        }}
+                        className={cx(inputCls, 'px-gutter-md', errors.regDeadline && 'border-error')}
+                      />
+                    </Field>
+                  </div>
+                )}
+
                 <Field label="Qu'est-ce qu'il y a à manger ?">
                   <textarea
                     rows={3}
@@ -375,6 +469,12 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                     <MapPin size={15} className="text-primary shrink-0" aria-hidden />
                     <span className="truncate">{address.trim() || '—'}</span>
                   </p>
+                  {registration && (
+                    <p className="flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant">
+                      <ClipboardList size={15} className="text-primary shrink-0" aria-hidden />
+                      Gratuit, sur inscription
+                    </p>
+                  )}
                 </section>
               </>
             )}

@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ArrowLeft, BadgeCheck, CalendarDays, CircleCheck, ExternalLink, Flag, MapPin, MessageCircle, PartyPopper, Send, Share2, Star, Users, Utensils, UtensilsCrossed } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CalendarDays, CircleCheck, ClipboardList, ExternalLink, Flag, MapPin, MessageCircle, PartyPopper, Send, Share2, Star, Users, Utensils, UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { EventMiniMap } from '../components/AppMap';
 import { MessageSheet, ReactionChips, ReportSheet, SuspendedNotice, type SheetMessage } from '../components/CommunitySheets';
 import { Avatar, AvatarStack, CertaintyLabel, EmptyState, IconButton, PrimaryButton, Spinner, Tag, TopBar, cx } from '../components/ui';
 import { useAddComment, useEvent, useToggleGoing } from '../lib/api';
-import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, type EventDetail as Detail } from '../lib/events';
+import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, isWebLink, registrationOf, type EventDetail as Detail } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { NEED_ACCOUNT } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -93,11 +93,16 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
   const km = formatKm(eventDistance(event, loc.coords));
   const past = isPastDay(event);
   const isHost = event.reporter_email === MY_ID;
+  const reg = registrationOf(event);
+  // The server only stores web links; checked again here before it becomes a link.
+  const regUrl = reg?.url && isWebLink(reg.url) ? reg.url : null;
+  const mustRegister = reg != null && !reg.closed && !past;
 
   const onToggle = () => {
     if (!user) return askAccount('Crée ton compte pour dire que tu y vas.');
     toggleGoing.mutate(!isGoing, {
-      onSuccess: () => toast.success(isGoing ? 'Ok, tu ne viens plus.' : 'Super, tu y vas ! 🎉'),
+      onSuccess: () =>
+        toast.success(isGoing ? 'Ok, tu ne viens plus.' : mustRegister ? 'Super, tu y vas ! N’oublie pas de t’inscrire 📝' : 'Super, tu y vas ! 🎉', { duration: mustRegister && !isGoing ? 5000 : undefined }),
       // A 401 already opens the login screen (see AuthProvider): no extra toast.
       onError: (err) => err.message !== NEED_ACCOUNT && toast.error("Ça n'a pas marché, réessaie."),
     });
@@ -193,6 +198,35 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
               </div>
             </div>
           </div>
+
+          {reg && !past && (
+            <div className="rounded-xl p-gutter-lg border border-secondary-container bg-secondary-container/40 flex flex-col gap-gutter-sm">
+              <div className="flex items-start gap-gutter-md">
+                <span className="w-10 h-10 rounded-md bg-secondary-container text-on-secondary-container flex items-center justify-center shrink-0">
+                  <ClipboardList size={20} aria-hidden />
+                </span>
+                <div className="flex flex-col min-w-0">
+                  <h2 className="font-title text-title-md text-on-surface">Inscription obligatoire (gratuite)</h2>
+                  <p className={cx('font-body text-body-sm', reg.closed ? 'text-error' : 'text-on-surface-variant')}>
+                    {reg.closed ? 'Inscriptions closes' : reg.deadline ? `Inscriptions ouvertes jusqu’au ${reg.deadline} inclus` : 'Inscris-toi avant de venir'}
+                  </p>
+                </div>
+              </div>
+              {reg.info && <p className="font-body text-body-md text-on-surface text-pretty whitespace-pre-line break-words">{reg.info}</p>}
+              {regUrl && !reg.closed && (
+                <a
+                  href={regUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-gutter-sm min-h-[48px] rounded-full bg-secondary text-on-secondary font-label text-label-lg px-gutter-lg active:scale-[0.98] transition duration-120"
+                >
+                  S'inscrire
+                  <ExternalLink size={16} aria-hidden />
+                  <span className="sr-only"> (ouvre un nouvel onglet)</span>
+                </a>
+              )}
+            </div>
+          )}
 
           {past ? (
             <p className="text-center font-body text-body-md text-on-surface-variant bg-surface-container-low rounded-full py-gutter-md">Cet événement est terminé.</p>

@@ -80,7 +80,7 @@ export default function MapScreen({ filters, setFilters, onOpenFilters, onOpenEv
               </div>
               <h2 className="font-title text-title-md text-on-surface truncate">{selected.name}</h2>
               <p className="font-body text-body-sm text-on-surface-variant truncate">
-                {formatWhen(selected)} · {goingLabel(Number(selected.participant_count) || 0)}
+                {formatWhen(selected)} · {Number(selected.registration_required) ? 'Sur inscription' : goingLabel(Number(selected.participant_count) || 0)}
               </p>
               <button type="button" onClick={() => onOpenEvent(selected.id)} className="self-start inline-flex items-center gap-gutter-xs text-primary font-label text-label-md min-h-[44px] hover:underline underline-offset-2">
                 Voir les détails
