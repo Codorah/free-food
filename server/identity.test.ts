@@ -120,3 +120,15 @@ test('identity: approval gives the badge and erases the photos', async () => {
   // Deciding twice is refused.
   assert.equal((await send('POST', `/api/admin/identity/${sena.id}/refuse`, { reason: 'Autre' }, admin)).status, 404);
 });
+
+test('identity: verifying by hand in « Utilisateurs » closes the request and erases its photos', async () => {
+  const res = await send('POST', '/api/auth/signup', { phone: '97000009', password: 'motdepasse1', pseudo: 'Yawa', first_name: 'Yawa', last_name: 'KODJO', accept_rules: true });
+  const cookie = cookieOf(res);
+  const userId = (await res.json()).id;
+  assert.equal((await submit(cookie, { doc_type: 'cni', document: JPEG, selfie: JPEG })).status, 201);
+  const id = (await json(send('GET', '/api/admin/identity', undefined, admin))).find((r: { user_id: string }) => r.user_id === userId).id;
+  assert.equal((await send('PATCH', `/api/admin/users/${userId}`, { verified: true }, admin)).status, 200);
+  assert.equal((await json(send('GET', '/api/admin/identity', undefined, admin))).some((r: { id: number }) => r.id === id), false);
+  assert.equal((await send('GET', `/api/admin/identity/${id}/document`, undefined, admin)).status, 404);
+  assert.equal((await json(send('GET', '/api/identity', undefined, cookie))).status, 'approved');
+});

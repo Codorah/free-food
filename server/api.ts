@@ -52,7 +52,7 @@ export async function registerApi(
   );
   app.use('/api', auth.session);
   app.use('/api/auth', auth.router);
-  app.use('/api/organizer', createOrganizerRouter(db, auth.requireUser));
+  app.use('/api/organizer', createOrganizerRouter(db, auth.requireUser, auth.requireActive));
   app.use('/api/admin', createAdminRouter(db, admin));
 
   /** At most 30 writes per minute per account. */
@@ -99,7 +99,7 @@ export async function registerApi(
     const events = await db.all(
         `SELECT e.*,
         (SELECT COUNT(*) FROM participants WHERE event_id = e.id) as participant_count,
-        (SELECT COUNT(*) FROM comments WHERE event_id = e.id) as comment_count,
+        (SELECT COUNT(*) FROM comments WHERE event_id = e.id AND hidden = 0) as comment_count,
         EXISTS(SELECT 1 FROM participants WHERE event_id = e.id AND user_email = ?) as is_going,
         (COALESCE(e.featured_until, 0) > ?) as featured,
         (SELECT role = 'organizer' FROM users WHERE id = e.reporter_email) as host_organizer

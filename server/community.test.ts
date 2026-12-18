@@ -153,3 +153,29 @@ test('admin deletes a message, suspends its author for 7 days, then lifts it', a
   await send('PATCH', `/api/admin/users/${u.Dede.id}`, { suspended_days: 0 }, admin);
   assert.equal((await send('POST', '/api/chat', { content: 'Pardon' }, u.Dede.cookie)).status, 200);
 });
+
+test('hidden comments are not counted, and an event is not « reported » because of its comments', async () => {
+  const { id } = await json(send('POST', '/api/events', { ...event, name: 'Déjeuner propre' }, u.Bob.cookie));
+  await send('POST', `/api/events/${id}/comments`, { content: 'Venez payer 2000 F' }, u.Ama.cookie);
+  const detail = await json(send('GET', `/api/events/${id}`, undefined, u.Bob.cookie));
+  const commentId = detail.comments[0].id;
+  for (const who of ['Bob', 'Cara', 'Dede']) await send('POST', '/api/reports', { target_type: 'comment', target_id: commentId, reason: 'Arnaque' }, u[who].cookie);
+
+  const card = (await json(send('GET', '/api/events', undefined, u.Bob.cookie))).find((e: { id: number }) => e.id === id);
+  assert.equal(card.comment_count, 0);
+  const row = (await json(send('GET', '/api/admin/events', undefined, admin))).find((e: { id: number }) => e.id === id);
+  assert.equal(row.report_count, 0);
+  assert.equal(row.comment_count, 0);
+  await send('POST', '/api/reports', { target_type: 'event', target_id: id, reason: 'Faux repas' }, u.Cara.cookie);
+  assert.equal((await json(send('GET', '/api/admin/events', undefined, admin))).find((e: { id: number }) => e.id === id).report_count, 1);
+});
+
+test('a suspended organizer cannot ask for a promotion', async () => {
+  await send('PATCH', `/api/admin/users/${u.Cara.id}`, { organizer: true }, admin);
+  const { id } = await json(send('POST', '/api/events', { ...event, name: 'Soirée Cara' }, u.Cara.cookie));
+  await send('PATCH', `/api/admin/users/${u.Cara.id}`, { suspended_days: 7 }, admin);
+  const res = await send('POST', '/api/organizer/boosts', { event_id: id, offer: 'boost' }, u.Cara.cookie);
+  assert.equal(res.status, 403);
+  assert.match((await res.json()).error, /suspendu/);
+  await send('PATCH', `/api/admin/users/${u.Cara.id}`, { suspended_days: 0 }, admin);
+});

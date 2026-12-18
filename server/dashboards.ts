@@ -32,7 +32,7 @@ async function deleteEvent(db: Db, id: number): Promise<void> {
 
 /* ---------- Organizer space (for signed-in users) ---------- */
 
-export function createOrganizerRouter(db: Db, requireUser: express.RequestHandler) {
+export function createOrganizerRouter(db: Db, requireUser: express.RequestHandler, requireActive: express.RequestHandler = (_q, _s, next) => next()) {
   const router = express.Router();
   router.use(requireUser);
 
@@ -48,7 +48,7 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
         `SELECT e.id, e.name, e.date, e.time, e.location, e.type, e.view_count,
           CASE WHEN e.featured_until > ? THEN e.featured_until ELSE NULL END AS featured_until,
           (SELECT COUNT(*) FROM participants WHERE event_id = e.id) AS participant_count,
-          (SELECT COUNT(*) FROM comments WHERE event_id = e.id) AS comment_count
+          (SELECT COUNT(*) FROM comments WHERE event_id = e.id AND hidden = 0) AS comment_count
         FROM events e WHERE e.reporter_email = ? ORDER BY e.date DESC, e.time DESC`,
       now,
       req.userId,
@@ -91,7 +91,8 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
     res.status(201).json({ success: true });
   });
 
-  router.post('/boosts', async (req, res) => {
+  // A suspended account can't push its content forward.
+  router.post('/boosts', requireActive, async (req, res) => {
     const u = (await user(req.userId!))!;
     if (u.role !== 'organizer') return res.status(403).json({ error: 'Réservé aux organisateurs validés.' });
     const eventId = Number(req.body?.event_id);
@@ -227,7 +228,11 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
   router.patch('/users/:id', async (req, res) => {
     const u = await db.get('SELECT id FROM users WHERE id = ?', req.params.id);
     if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
-    if (typeof req.body?.verified === 'boolean') await db.run('UPDATE users SET verified = ? WHERE id = ?', req.body.verified ? 1 : 0, req.params.id);
+    if (typeof req.body?.verified === 'boolean') {
+      await db.run('UPDATE users SET verified = ? WHERE id = ?', req.body.verified ? 1 : 0, req.params.id);
+      // Verified by hand: a waiting ID check is settled too, and its photos erased.
+      if (req.body.verified) await db.run("UPDATE identity_checks SET status = 'approved', document = NULL, selfie = NULL, decided_at = ? WHERE user_id = ? AND status = 'pending'", Date.now(), req.params.id);
+    }
     if (typeof req.body?.organizer === 'boolean') await db.run('UPDATE users SET role = ? WHERE id = ?', req.body.organizer ? 'organizer' : 'user', req.params.id);
     // Suspension: N days without posting (0 lifts it).
     const days = req.body?.suspended_days;
@@ -243,8 +248,8 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
             CASE WHEN e.featured_until > ? THEN e.featured_until ELSE NULL END AS featured_until,
             u.pseudo AS host_name,
             (SELECT COUNT(*) FROM participants WHERE event_id = e.id) AS participant_count,
-            (SELECT COUNT(*) FROM comments WHERE event_id = e.id) AS comment_count,
-            (SELECT COUNT(*) FROM reports WHERE event_id = e.id) AS report_count
+            (SELECT COUNT(*) FROM comments WHERE event_id = e.id AND hidden = 0) AS comment_count,
+            (SELECT COUNT(*) FROM reports WHERE event_id = e.id AND target_type = 'event') AS report_count
           FROM events e LEFT JOIN users u ON u.id = e.reporter_email ORDER BY e.date DESC, e.time DESC`,
       Date.now(),
     ));
