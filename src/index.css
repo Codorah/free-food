@@ -2,8 +2,8 @@
 
 /* Mivadounuu design tokens — source: design/stitch/DESIGN.md ("Warm Modern") */
 @theme {
-  --font-display: "Instrument Sans", system-ui, sans-serif;
-  --font-headline: "Instrument Sans", system-ui, sans-serif;
+  --font-display: "Fredoka", "Instrument Sans", system-ui, sans-serif;
+  --font-headline: "Fredoka", "Instrument Sans", system-ui, sans-serif;
   --font-title: "Instrument Sans", system-ui, sans-serif;
   --font-label: "Instrument Sans", system-ui, sans-serif;
   --font-body: "Alata", system-ui, sans-serif;
@@ -53,15 +53,15 @@
   --text-display-lg-mobile: 30px;
   --text-display-lg-mobile--line-height: 36px;
   --text-display-lg-mobile--letter-spacing: -0.3px;
-  --text-display-lg-mobile--font-weight: 700;
+  --text-display-lg-mobile--font-weight: 600;
   --text-headline-lg-mobile: 24px;
   --text-headline-lg-mobile--line-height: 30px;
   --text-headline-lg-mobile--letter-spacing: -0.2px;
-  --text-headline-lg-mobile--font-weight: 700;
+  --text-headline-lg-mobile--font-weight: 600;
   --text-headline-md: 20px;
   --text-headline-md--line-height: 26px;
   --text-headline-md--letter-spacing: -0.1px;
-  --text-headline-md--font-weight: 700;
+  --text-headline-md--font-weight: 600;
   --text-headline-sm: 18px;
   --text-headline-sm--line-height: 24px;
   --text-headline-sm--font-weight: 600;
