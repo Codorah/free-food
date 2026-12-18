@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowLeft, Briefcase, Eye, EyeOff, Info, Lock, LogIn, Utensils, UserPlus, type LucideIcon } from 'lucide-react';
 import { motion } from 'motion/react';
 import toast from 'react-hot-toast';
+import BrandMark from '../components/BrandMark';
 import PhoneField, { fieldCls } from '../components/PhoneField';
 import { PrimaryButton, cx } from '../components/ui';
 import { useAuth } from '../lib/auth';
@@ -160,9 +161,7 @@ export default function AuthScreen({
           <button type="button" onClick={onClose} aria-label="Fermer" className="w-11 h-11 -ml-gutter-sm rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-low">
             <ArrowLeft size={22} aria-hidden />
           </button>
-          <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center text-on-primary">
-            <Utensils size={16} aria-hidden />
-          </div>
+          <BrandMark size={32} />
           <span className="font-headline text-headline-md text-on-surface">Mivadounuu</span>
         </header>
 

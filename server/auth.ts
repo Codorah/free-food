@@ -50,6 +50,27 @@ export function isWeakPassword(password: string): boolean {
   return COMMON_PASSWORDS.has(p) || /^(.)\1+$/.test(p) || '01234567890123456789'.includes(p) || '98765432109876543210'.includes(p);
 }
 
+/**
+ * Names that would let someone pass for the team (« Équipe Mivadounuu », « Admin »…),
+ * the classic set-up for asking people for money. Checked without accents, spaces
+ * or look-alike digits, so « M1vad0unuu » counts too.
+ */
+const RESERVED_PSEUDO = /mivadounuu|midounu|admin|moderat|equipe|staff|officiel/;
+const PSEUDO_TAKEN = 'Ce pseudo est réservé à l’équipe Mivadounuu. Choisis-en un autre.';
+
+export function isReservedPseudo(pseudo: string): boolean {
+  const flat = pseudo
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/0/g, 'o')
+    .replace(/1/g, 'i')
+    .replace(/3/g, 'e')
+    .replace(/[4@]/g, 'a')
+    .replace(/[^a-z]/g, '');
+  return RESERVED_PSEUDO.test(flat);
+}
+
 /** Prénom + nom as on the ID card: both required, private. */
 export function validateNames(first: unknown, last: unknown): { firstName: string; lastName: string; realName: string } | { error: string } {
   const clean = (v: unknown) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ') : '');
@@ -72,6 +93,7 @@ export function validateSignup(body: unknown): { ok: true; value: SignupInput } 
   if (isWeakPassword(password)) return { ok: false, error: 'Ce mot de passe est trop facile à deviner, choisis-en un autre.' };
   const pseudo = typeof b.pseudo === 'string' ? b.pseudo.trim() : '';
   if (pseudo.length < 2 || pseudo.length > 30) return { ok: false, error: 'Ton pseudo doit faire entre 2 et 30 caractères.' };
+  if (isReservedPseudo(pseudo)) return { ok: false, error: PSEUDO_TAKEN };
   let firstName: string | null = null;
   let lastName: string | null = null;
   let realName: string;
@@ -310,6 +332,8 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
     if (req.body?.pseudo !== undefined) {
       pseudo = typeof req.body.pseudo === 'string' ? req.body.pseudo.trim() : '';
       if (pseudo.length < 2 || pseudo.length > 30) return res.status(400).json({ error: 'Ton pseudo doit faire entre 2 et 30 caractères.' });
+      // Keeping an old pseudo is fine; choosing a reserved one is not.
+      if (pseudo !== user.pseudo && isReservedPseudo(pseudo)) return res.status(400).json({ error: PSEUDO_TAKEN });
     }
     if (req.body?.real_name !== undefined) {
       const raw = typeof req.body.real_name === 'string' ? req.body.real_name.trim() : '';

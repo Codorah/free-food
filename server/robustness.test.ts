@@ -120,3 +120,15 @@ test('identity: the database keeps a single pending request per person', async (
   await db.run("UPDATE identity_checks SET status = 'refused' WHERE user_id = 'u_a'");
   await db.run("INSERT INTO identity_checks (user_id, doc_type) VALUES ('u_a', 'passeport')"); // a new try after a refusal
 });
+
+test('pseudo: nobody can pass themselves off as the team', async () => {
+  for (const pseudo of ['Mivadounuu', 'Équipe Mivadounuu', 'admin', 'Modérateur', 'Support_Officiel', 'M i v a d o u n u u']) {
+    const res = await send('POST', '/api/auth/signup', { phone: '97000040', password: 'motdepasse1', pseudo, first_name: 'Kossi', last_name: 'MENSAH', accept_rules: true }, '', '10.2.0.40');
+    assert.equal(res.status, 400, pseudo);
+    assert.match((await res.json()).error, /réservé/, pseudo);
+  }
+  // Renaming yourself afterwards is refused the same way; a normal pseudo is fine.
+  const res = await send('PATCH', '/api/auth/me', { pseudo: 'Equipe-Mivadounuu' }, other);
+  assert.equal(res.status, 400);
+  assert.equal((await send('PATCH', '/api/auth/me', { pseudo: 'Admir' }, other)).status, 200);
+});
