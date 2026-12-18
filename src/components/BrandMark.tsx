@@ -2,7 +2,7 @@ import { useId } from 'react';
 
 /** The « plat commun » symbol: one shared dish, two spoons dipping in together. Decorative. */
 export default function BrandMark({ size = 40, className }: { size?: number; className?: string }) {
-  const id = `brand-${useId().replace(/:/g, '')}`;
+  const id = `brand-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`;
   return (
     <svg width={size} height={size} viewBox="0 0 256 256" aria-hidden className={className} style={{ flexShrink: 0 }}>
       <defs>
