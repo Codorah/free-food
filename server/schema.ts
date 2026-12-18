@@ -148,4 +148,7 @@ export async function ensureSchema(db: Db): Promise<void> {
     if (!cols.some((c) => c.name === column)) await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
   await db.exec('CREATE INDEX IF NOT EXISTS reports_target_idx ON reports (target_type, target_id)');
+  // « J'y vais » once per person and event, even after a double tap.
+  await db.exec('DELETE FROM participants WHERE id NOT IN (SELECT MIN(id) FROM participants GROUP BY event_id, user_email)');
+  await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS participants_once ON participants (event_id, user_email)');
 }

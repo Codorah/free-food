@@ -304,8 +304,10 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
     const status = req.body?.status;
     if (status !== 'approved' && status !== 'refused') return res.status(400).json({ error: 'Statut invalide.' });
     const id = Number(req.params.id);
-    const r = await db.get<{ user_id: string }>('SELECT user_id FROM organizer_requests WHERE id = ?', id);
+    const r = await db.get<{ user_id: string; status: string }>('SELECT user_id, status FROM organizer_requests WHERE id = ?', id);
     if (!r) return res.status(404).json({ error: 'Demande introuvable.' });
+    // An old request (already decided) must not demote or promote anyone again.
+    if (r.status !== 'pending') return res.status(409).json({ error: 'Demande déjà traitée.' });
     await db.tx(async (t) => {
       await t.run('UPDATE organizer_requests SET status = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?', status, id);
       await t.run('UPDATE users SET role = ? WHERE id = ?', status === 'approved' ? 'organizer' : 'user', r.user_id);

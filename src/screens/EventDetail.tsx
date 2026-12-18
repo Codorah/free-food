@@ -231,7 +231,7 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
           {past ? (
             <p className="text-center font-body text-body-md text-on-surface-variant bg-surface-container-low rounded-full py-gutter-md">Cet événement est terminé.</p>
           ) : (
-            <PrimaryButton variant={isGoing ? 'success' : 'primary'} icon={isGoing ? CircleCheck : PartyPopper} loading={toggleGoing.isPending} onClick={onToggle} aria-pressed={isGoing}>
+            <PrimaryButton variant={isGoing ? 'success' : 'primary'} icon={isGoing ? CircleCheck : PartyPopper} loading={toggleGoing.isPending} disabled={toggleGoing.isPending} onClick={onToggle} aria-pressed={isGoing}>
               {isGoing ? 'Tu y vas !' : "J'y vais"}
             </PrimaryButton>
           )}

@@ -114,7 +114,8 @@ test('organizer: request → admin approves → boost own event → admin valida
   assert.equal(me.role, 'organizer');
   assert.equal(me.events[0].name, 'Démo night');
 
-  await send('GET', `/api/events/${eventId}`);
+  // Two different visitors: two views (the same one coming back would count once).
+  await send('GET', `/api/events/${eventId}`, undefined, bob);
   const detail = await (await send('GET', `/api/events/${eventId}`)).json();
   assert.equal(detail.host_organizer, 1);
   assert.equal(detail.host_name, 'Alice');

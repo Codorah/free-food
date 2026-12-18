@@ -55,6 +55,17 @@ export async function registerApi(
   app.use('/api/organizer', createOrganizerRouter(db, auth.requireUser, auth.requireActive));
   app.use('/api/admin', createAdminRouter(db, admin));
 
+  /** A view counts once per visitor and event every 30 minutes (the page refreshes itself on every return to the app). */
+  const seen = new Map<string, number>();
+  const firstView = (key: string) => {
+    const now = Date.now();
+    const last = seen.get(key);
+    if (last && now - last < VIEW_WINDOW) return false;
+    seen.set(key, now);
+    if (seen.size > 20_000) for (const [k, t] of seen) if (now - t >= VIEW_WINDOW) seen.delete(k);
+    return true;
+  };
+
   /** At most 30 writes per minute per account. */
   const writes = new Map<string, number[]>();
   const writeLimit: express.RequestHandler = (req, res, next) => {
@@ -120,8 +131,9 @@ export async function registerApi(
       id,
     );
     if (!event) return res.status(404).json({ error: 'Event not found' });
+    const counted = req.userId !== (event as { reporter_email?: string }).reporter_email && firstView(`${id}:${req.userId ?? `ip:${req.ip}`}`);
     const [, participants, comments] = await Promise.all([
-      db.run('UPDATE events SET view_count = view_count + 1 WHERE id = ?', id),
+      counted ? db.run('UPDATE events SET view_count = view_count + 1 WHERE id = ?', id) : null,
       db.all('SELECT p.user_email, u.pseudo AS user_name FROM participants p LEFT JOIN users u ON u.id = p.user_email WHERE p.event_id = ?', id),
       db.all<{ id: number }>(
         'SELECT c.*, u.pseudo AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_email WHERE c.event_id = ? AND c.hidden = 0 ORDER BY c.created_at DESC, c.id DESC',
@@ -152,10 +164,8 @@ export async function registerApi(
   });
 
   app.post('/api/events/:id/join', auth.requireUser, needEvent, async (req, res) => {
-    const id = Number(req.params.id);
-    const existing = await db.get('SELECT id FROM participants WHERE event_id = ? AND user_email = ?', id, req.userId);
-    if (existing) return res.json({ success: true, message: 'Already joined' });
-    await db.run('INSERT INTO participants (event_id, user_email) VALUES (?, ?)', id, req.userId);
+    // A second tap (or two at once) changes nothing: the database keeps one row per person and event.
+    await db.run('INSERT INTO participants (event_id, user_email) VALUES (?, ?) ON CONFLICT DO NOTHING', Number(req.params.id), req.userId);
     res.json({ success: true });
   });
 
@@ -216,6 +226,15 @@ export async function registerApi(
 /* ---------- Validation helpers ---------- */
 
 const MAX_UPLOAD = 8 * 1024 * 1024;
+const VIEW_WINDOW = 30 * 60_000;
+
+/** YYYY-MM-DD that exists in the calendar (no 30 February). */
+function realDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const [y, m, d] = s.split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d;
+}
 
 
 function cleanText(raw: unknown, max: number): { value: string } | { error: string } {
@@ -254,9 +273,12 @@ export function validateEvent(body: unknown, isOurPhoto: (url: string) => boolea
   const location = str(b.location);
   if (!location || location.length > 200) return { error: "L'adresse est obligatoire (200 caractères maximum)." };
   const date = str(b.date);
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { error: 'Date invalide.' };
+  if (!realDate(date)) return { error: 'Date invalide.' };
   const time = str(b.time);
-  if (time && !/^\d{2}:\d{2}$/.test(time)) return { error: 'Heure invalide.' };
+  if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: 'Heure invalide.' };
+  const latitude = num(b.latitude);
+  const longitude = num(b.longitude);
+  if ((latitude !== null && Math.abs(latitude) > 90) || (longitude !== null && Math.abs(longitude) > 180)) return { error: 'Position invalide sur la carte.' };
   const type = str(b.type).slice(0, 40) || 'Divers';
   const food = str(b.food_certainty);
   const description = str(b.description);
@@ -269,8 +291,8 @@ export function validateEvent(body: unknown, isOurPhoto: (url: string) => boolea
     value: {
       name,
       location,
-      latitude: num(b.latitude),
-      longitude: num(b.longitude),
+      latitude,
+      longitude,
       date,
       time: time || null,
       type,
@@ -305,7 +327,7 @@ function validateRegistration(b: Record<string, unknown>, eventDate: string): { 
   if (info.length > 300) return { error: "Les infos d'inscription doivent faire 300 caractères maximum." };
   if (!url && !info) return { error: "Indique comment s'inscrire : un lien ou une explication." };
   const deadline = str(b.registration_deadline);
-  if (deadline && !/^\d{4}-\d{2}-\d{2}$/.test(deadline)) return { error: "Date limite d'inscription invalide." };
+  if (deadline && !realDate(deadline)) return { error: "Date limite d'inscription invalide." };
   if (deadline && deadline > eventDate) return { error: "La date limite d'inscription doit être avant l'événement." };
   return { value: { registration_required: true, registration_url: url, registration_info: info || null, registration_deadline: deadline || null } };
 }

@@ -91,6 +91,7 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
       if (url && !isWebLink(url)) e.regUrl = 'Colle un lien complet, par exemple https://forms.gle/…';
       else if (!url && !regInfo.trim()) e.registration = 'Ajoute le lien ou explique comment s’inscrire.';
       if (regDeadline && regDeadline > date) e.regDeadline = 'La date limite doit être avant l’événement.';
+      else if (regDeadline && regDeadline < ymd(new Date())) e.regDeadline = 'Cette date limite est déjà passée.';
     }
     return e;
   };
