@@ -96,8 +96,10 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
     const u = (await user(req.userId!))!;
     if (u.role !== 'organizer') return res.status(403).json({ error: 'Réservé aux organisateurs validés.' });
     const eventId = Number(req.body?.event_id);
-    const ev = Number.isInteger(eventId) && eventId > 0 ? await db.get<{ reporter_email: string }>('SELECT reporter_email FROM events WHERE id = ?', eventId) : undefined;
+    const ev = Number.isInteger(eventId) && eventId > 0 ? await db.get<{ reporter_email: string; date: string }>('SELECT reporter_email, date FROM events WHERE id = ?', eventId) : undefined;
     if (!ev || ev.reporter_email !== req.userId) return res.status(403).json({ error: "Tu ne peux promouvoir que tes propres événements." });
+    // Today in Lomé (UTC+0): an event from an earlier day can no longer be put forward.
+    if (ev.date < new Date().toISOString().slice(0, 10)) return res.status(409).json({ error: 'Cet événement est déjà passé : il ne peut plus être mis à la une.' });
     const offerKey = req.body?.offer as keyof typeof OFFERS;
     const offer = OFFERS[offerKey];
     if (!offer || !Object.hasOwn(OFFERS, offerKey)) return res.status(400).json({ error: 'Offre inconnue.' });

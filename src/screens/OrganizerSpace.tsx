@@ -333,6 +333,7 @@ function EventPage({ me, id, onOpenEvent, onPromote, onGone }: { me: OrganizerMe
   });
   if (!e) return <p className="font-body text-body-md text-on-surface-variant">Cet événement n'existe plus.</p>;
   const pendingBoost = me.boosts.some((b) => b.event_id === e.id && b.status === 'pending');
+  const past = e.date < todayIso();
   return (
     <>
       <section className="flex flex-col gap-gutter-xs">
@@ -358,7 +359,7 @@ function EventPage({ me, id, onOpenEvent, onPromote, onGone }: { me: OrganizerMe
         <PrimaryButton variant="outline" icon={ExternalLink} onClick={() => onOpenEvent(e.id)}>
           Voir la page publique
         </PrimaryButton>
-        {me.role === 'organizer' && !e.featured_until && !pendingBoost && (
+        {me.role === 'organizer' && !past && !e.featured_until && !pendingBoost && (
           <PrimaryButton icon={Megaphone} onClick={() => onPromote(e)}>
             Mettre à la une
           </PrimaryButton>

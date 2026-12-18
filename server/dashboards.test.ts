@@ -34,7 +34,9 @@ async function signup(phone: string, pseudo: string) {
   const res = await send('POST', '/api/auth/signup', { phone, password: 'motdepasse1', pseudo, real_name: `${pseudo} Réel` });
   return { cookie: cookieOf(res), id: (await res.json()).id as string };
 }
-const event = (name: string) => ({ name, location: 'Tokoin', latitude: 6.15, longitude: 1.21, date: '2026-12-30', time: '12:00', type: 'Fête', food_certainty: 'confirmed', description: 'Riz' });
+/** YYYY-MM-DD, `days` from today (UTC = Lomé time). */
+const isoDay = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+const event = (name: string, date = isoDay(10)) => ({ name, location: 'Tokoin', latitude: 6.15, longitude: 1.21, date, time: '12:00', type: 'Fête', food_certainty: 'confirmed', description: 'Riz' });
 
 before(async () => {
   const app = express();
@@ -125,6 +127,11 @@ test('organizer: request → admin approves → boost own event → admin valida
   const { id: bobEvent } = await (await send('POST', '/api/events', event('Pas à Alice'), bob)).json();
   assert.equal((await send('POST', '/api/organizer/boosts', { event_id: bobEvent, offer: 'boost' }, alice)).status, 403);
   assert.equal((await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'gratuit' }, alice)).status, 400);
+  // Paying to put forward an event that is already over makes no sense: refused.
+  const { id: pastEvent } = await (await send('POST', '/api/events', event('Hier soir', isoDay(-1)), alice)).json();
+  const late = await send('POST', '/api/organizer/boosts', { event_id: pastEvent, offer: 'boost' }, alice);
+  assert.equal(late.status, 409);
+  assert.match((await late.json()).error, /déjà passé/);
   const boost = await (await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost_banner' }, alice)).json();
   assert.equal(boost.amount, 5000);
   assert.equal(boost.days, 7);

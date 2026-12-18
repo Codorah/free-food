@@ -41,11 +41,11 @@ export default function Agenda({ initialTab = 'going', onOpenEvent, onFind, onSh
         <div className="flex items-center justify-between">
           <h1 className="font-headline text-headline-lg-mobile text-on-surface">Mon agenda</h1>
           <div className="flex items-center gap-gutter-xs">
-            <button type="button" aria-label="Semaine précédente" onClick={() => setWeekStart((w) => addWeeks(w, -1))} className="w-11 h-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low">
+            <button type="button" aria-label="Semaine précédente" onClick={() => { setWeekStart((w) => addWeeks(w, -1)); setDay(null); }} className="w-11 h-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low">
               <ChevronLeft size={20} aria-hidden />
             </button>
             <span className="font-title text-title-md text-primary capitalize min-w-[118px] text-center">{monthLabel}</span>
-            <button type="button" aria-label="Semaine suivante" onClick={() => setWeekStart((w) => addWeeks(w, 1))} className="w-11 h-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low">
+            <button type="button" aria-label="Semaine suivante" onClick={() => { setWeekStart((w) => addWeeks(w, 1)); setDay(null); }} className="w-11 h-11 rounded-full flex items-center justify-center text-on-surface-variant hover:bg-surface-container-low">
               <ChevronRight size={20} aria-hidden />
             </button>
           </div>
