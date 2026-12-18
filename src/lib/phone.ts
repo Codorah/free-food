@@ -11,7 +11,7 @@ export interface Country {
 const flagOf = (iso: string) => String.fromCodePoint(...[...iso].map((ch) => 0x1f1e6 + ch.charCodeAt(0) - 65));
 const C = (iso: string, name: string, dial: string, digits: number[], trunk0 = false): Country => ({ iso, name, dial, flag: flagOf(iso), digits, trunk0 });
 
-/** Togo first (the app is for Lomé), then neighbours and the diaspora. */
+/** Togo first (the app is for Togo), then neighbours and the diaspora. */
 export const COUNTRIES: Country[] = [
   C('TG', 'Togo', '228', [8]),
   C('BJ', 'Bénin', '229', [10, 8]),

@@ -13,7 +13,7 @@ export default defineConfig({
       manifest: {
         name: 'Mivadounuu',
         short_name: 'Mivadounuu',
-        description: "Trouve et partage les événements où l'on mange gratuitement à Lomé",
+        description: "Trouve et partage les événements où l'on mange gratuitement partout au Togo",
         lang: 'fr',
         start_url: '/',
         scope: '/',

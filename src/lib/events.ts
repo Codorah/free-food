@@ -220,8 +220,6 @@ export interface Coords {
   lng: number;
 }
 
-export const LOME_CENTER: Coords = { lat: 6.1375, lng: 1.2123 };
-
 export function distanceKm(a: Coords, b: Coords): number {
   const R = 6371;
   const toRad = (x: number) => (x * Math.PI) / 180;
@@ -243,35 +241,6 @@ export function formatKm(km: number | null): string | null {
   if (km == null) return null;
   if (km < 1) return `${Math.max(100, Math.round(km * 10) * 100)} m`;
   return `${km.toLocaleString('fr-FR', { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
-}
-
-/** Rough label for where the user is, from well-known Lomé neighbourhoods. */
-const QUARTIERS: (Coords & { name: string })[] = [
-  { name: 'Tokoin', lat: 6.15, lng: 1.215 },
-  { name: 'Bè', lat: 6.14, lng: 1.235 },
-  { name: 'Kodjoviakopé', lat: 6.127, lng: 1.2 },
-  { name: 'Nyékonakpoè', lat: 6.131, lng: 1.21 },
-  { name: 'Lomé centre', lat: 6.131, lng: 1.222 },
-  { name: 'Hédzranawoé', lat: 6.17, lng: 1.24 },
-  { name: 'Campus UL', lat: 6.175, lng: 1.213 },
-  { name: 'Adidogomé', lat: 6.165, lng: 1.16 },
-  { name: 'Agoè', lat: 6.215, lng: 1.205 },
-  { name: 'Kégué', lat: 6.183, lng: 1.25 },
-  { name: 'Adakpamé', lat: 6.19, lng: 1.27 },
-  { name: 'Baguida', lat: 6.157, lng: 1.327 },
-];
-
-export function areaName(c: Coords): string {
-  let best = QUARTIERS[0];
-  let bestD = Infinity;
-  for (const q of QUARTIERS) {
-    const d = distanceKm(c, q);
-    if (d < bestD) {
-      bestD = d;
-      best = q;
-    }
-  }
-  return bestD < 6 ? `${best.name}, Lomé` : 'Autour de moi';
 }
 
 /* ---------- Filters ---------- */

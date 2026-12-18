@@ -7,6 +7,7 @@ import { LocationPickerMap } from '../components/AppMap';
 import { Chip, PrimaryButton, cx } from '../components/ui';
 import { NEED_ACCOUNT, useCreateEvent } from '../lib/api';
 import { CATEGORIES, CERTAINTY, formatWhen, isWebLink, toLink, type CategoryId, type Certainty, type Coords } from '../lib/events';
+import { CITIES, cityOf } from '../lib/cities';
 import { useLocation } from '../lib/location';
 
 const inputCls =
@@ -283,6 +284,23 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                   </button>
                 }
               >
+                <label className="flex items-center gap-gutter-sm">
+                  <span className="font-label text-label-lg text-on-surface shrink-0">Ville</span>
+                  <select
+                    value={cityOf(coords).id}
+                    onChange={(e) => {
+                      const city = CITIES.find((c) => c.id === e.target.value);
+                      if (city) setCoords({ lat: city.lat, lng: city.lng });
+                    }}
+                    className={cx(inputCls, 'px-gutter-md')}
+                  >
+                    {CITIES.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 <div className="relative isolate h-56 rounded-xl overflow-hidden border border-outline-variant">
                   <LocationPickerMap value={coords} onChange={setCoords} />
                   <span className="pointer-events-none absolute top-gutter-sm left-1/2 -translate-x-1/2 z-[500] px-gutter-md py-gutter-xs rounded-full bg-surface-container-lowest/95 shadow-sm font-label text-label-sm text-on-surface whitespace-nowrap">
@@ -294,7 +312,7 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                   value={address}
                   onChange={(e) => setAddress(e.target.value)}
                   maxLength={120}
-                  placeholder="Ex. Tokoin Habitat, près du boulevard du 13 Janvier"
+                  placeholder="Ex. Tokoin Habitat, près du grand marché de Kara…"
                   aria-label="Adresse ou repère"
                   className={cx(inputCls, errors.address && 'border-error')}
                 />

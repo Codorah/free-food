@@ -7,6 +7,7 @@ import { EventMiniMap } from '../components/AppMap';
 import { MessageSheet, ReactionChips, ReportSheet, SuspendedNotice, type SheetMessage } from '../components/CommunitySheets';
 import { Avatar, AvatarStack, CertaintyLabel, EmptyState, IconButton, PrimaryButton, Spinner, Tag, TopBar, cx } from '../components/ui';
 import { useAddComment, useEvent, useToggleGoing } from '../lib/api';
+import { cityOf } from '../lib/cities';
 import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, isWebLink, registrationOf, type EventDetail as Detail } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { NEED_ACCOUNT } from '../lib/api';
@@ -91,6 +92,7 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
   const others = ids.filter((id) => id !== MY_ID);
   const coords = eventCoords(event);
   const km = formatKm(eventDistance(event, loc.coords));
+  const town = coords ? cityOf(coords) : null;
   const past = isPastDay(event);
   const isHost = event.reporter_email === MY_ID;
   const reg = registrationOf(event);
@@ -194,7 +196,7 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
               </span>
               <div className="flex flex-col min-w-0">
                 <span className="font-title text-title-md text-on-surface">{event.location}</span>
-                {km && <span className="font-body text-body-sm text-on-surface-variant">{loc.isReal ? `À ${km} de toi` : `À ${km} du centre de Lomé`}</span>}
+                {km && <span className="font-body text-body-sm text-on-surface-variant">{town && town.id !== loc.city.id ? `${town.name} · ` : ''}{loc.isReal ? `À ${km} de toi` : `À ${km} du centre de ${loc.city.name}`}</span>}
               </div>
             </div>
           </div>

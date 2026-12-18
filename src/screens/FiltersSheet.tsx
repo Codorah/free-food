@@ -87,7 +87,7 @@ export default function FiltersSheet({ initial, onApply, onClose }: { initial: F
             </div>
             {!loc.isReal && (
               <p className="font-body text-body-sm text-on-surface-variant">
-                Distance calculée depuis le centre de Lomé.{' '}
+                Distance calculée depuis le centre de {loc.city.name}.{' '}
                 <button type="button" onClick={() => loc.locate()} className="inline-flex items-center min-h-[44px] text-primary font-label underline-offset-2 hover:underline">
                   Utiliser ma position
                 </button>

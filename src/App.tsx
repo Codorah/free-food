@@ -10,6 +10,7 @@ import CommunityChat from './screens/CommunityChat';
 import CreateEvent from './screens/CreateEvent';
 import EventDetail from './screens/EventDetail';
 import InstallBanner from './components/InstallBanner';
+import CitySheet from './screens/CitySheet';
 import FiltersSheet from './screens/FiltersSheet';
 import IdentityScreen from './screens/IdentityScreen';
 import HomeFeed from './screens/HomeFeed';
@@ -21,7 +22,7 @@ import RulesScreen from './screens/RulesScreen';
 import { stepsToLeave, useSubPages } from './lib/subPages';
 
 /** Screens shown on top of a tab. Mirrored in browser history so the phone's back button closes them. */
-type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' } | { kind: 'organizer' } | { kind: 'identity' };
+type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' } | { kind: 'organizer' } | { kind: 'identity' } | { kind: 'city' };
 
 const ONBOARDED_KEY = 'midounu:onboarded';
 
@@ -121,7 +122,7 @@ export default function App() {
                 {overlay?.kind === 'detail' ? (
                   <EventDetail eventId={overlay.id} onBack={close} onOpenRules={openRules} />
                 ) : tab === 'home' ? (
-                  <HomeFeed {...feedProps} onShare={() => goTab('create')} onOpenChat={() => open({ kind: 'chat' })} onOpenOrganizer={() => open({ kind: 'organizer' })} />
+                  <HomeFeed {...feedProps} onOpenCity={() => open({ kind: 'city' })} onShare={() => goTab('create')} onOpenChat={() => open({ kind: 'chat' })} onOpenOrganizer={() => open({ kind: 'organizer' })} />
                 ) : tab === 'map' ? (
                   <MapScreen {...feedProps} />
                 ) : tab === 'create' ? (
@@ -174,6 +175,7 @@ export default function App() {
               />
             )}
           </AnimatePresence>
+          <AnimatePresence>{overlay?.kind === 'city' && <CitySheet key="city" onClose={close} />}</AnimatePresence>
           {overlay?.kind === 'chat' && <CommunityChat onBack={close} onOpenRules={openRules} />}
           {overlay?.kind === 'identity' && user && <IdentityScreen onBack={close} />}
           {overlay?.kind === 'organizer' && user && <OrganizerSpace onBack={close} onCreate={() => goTab('create')} onOpenEvent={(id) => open({ kind: 'detail', id })} />}

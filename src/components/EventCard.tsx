@@ -1,5 +1,6 @@
 import { BadgeCheck, ClipboardList, Clock, MapPin, Star } from 'lucide-react';
-import { categoryOf, eventDistance, eventImage, formatKm, formatWhen, type Coords, type EventSummary } from '../lib/events';
+import { whereLabel } from '../lib/cities';
+import { categoryOf, eventImage, formatWhen, type Coords, type EventSummary } from '../lib/events';
 import { AvatarStack, CertaintyLabel, Tag, cx } from './ui';
 
 export function goingLabel(n: number) {
@@ -20,7 +21,7 @@ export default function EventCard({
 }) {
   const Title = `h${headingLevel}` as const;
   const cat = categoryOf(event.type);
-  const km = formatKm(eventDistance(event, from));
+  const km = whereLabel(event, from);
   const going = Number(event.participant_count) || 0;
 
   return (

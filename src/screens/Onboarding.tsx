@@ -80,7 +80,7 @@ export default function Onboarding({ onSignup, onLogin }: { onSignup: () => void
                 <h1 className="font-display text-display-lg-mobile">{BRAND.name}</h1>
               </div>
               <p className="font-display text-headline-md text-[#ffc885]">{BRAND.tagline}</p>
-              <p className="font-body text-body-lg text-white/90 text-pretty">Les repas gratuits et partagés autour de toi, à Lomé.</p>
+              <p className="font-body text-body-lg text-white/90 text-pretty">Les repas gratuits et partagés autour de toi, partout au Togo.</p>
             </div>
             <div className="flex flex-col gap-gutter-md">
               <PrimaryButton icon={ArrowRight} onClick={() => go(0)}>

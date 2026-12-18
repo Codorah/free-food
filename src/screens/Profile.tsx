@@ -6,7 +6,8 @@ import { Avatar, Menu, MenuRow, PrimaryButton } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useIdentity } from '../lib/useIdentity';
-import { areaName, formatWhen, isPastDay } from '../lib/events';
+import { formatWhen, isPastDay } from '../lib/events';
+import { placeName } from '../lib/cities';
 import { useLocation } from '../lib/location';
 import { MY_ID } from '../lib/me';
 
@@ -113,7 +114,7 @@ export default function Profile({
 
   const soon = () => toast('Bientôt disponible 🔜');
   const isOrganizer = Boolean(user && (user.organizer || user.account_type === 'organizer'));
-  const place = loc.isReal ? areaName(loc.coords) : 'Lomé, Togo';
+  const place = loc.isReal ? placeName(loc.coords) : `${loc.city.name}, Togo`;
 
   return (
     <div className="min-h-full flex flex-col">

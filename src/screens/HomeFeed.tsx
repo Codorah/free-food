@@ -13,10 +13,7 @@ import {
   DEFAULT_FILTERS,
   activeFilterCount,
   applyFilters,
-  areaName,
-  eventDistance,
   eventImage,
-  formatKm,
   formatTime,
   nowBadge,
   rankToday,
@@ -27,6 +24,7 @@ import {
   type Filters,
 } from '../lib/events';
 import { AD_EVERY, adAfter } from '../lib/ads';
+import { placeName, whereLabel } from '../lib/cities';
 import { useLocation } from '../lib/location';
 
 export interface FeedProps {
@@ -85,7 +83,7 @@ function useNow(intervalMs = 60_000) {
 /** Compact card for the horizontal « En ce moment » strip. */
 function NowCard({ event, from, now, onOpen }: { event: EventSummary; from: Coords; now: Date; onOpen: (id: number) => void }) {
   const badge = nowBadge(event, now);
-  const km = formatKm(eventDistance(event, from));
+  const km = whereLabel(event, from);
   return (
     <button
       type="button"
@@ -136,7 +134,8 @@ export default function HomeFeed({
   onShare,
   onOpenChat,
   onOpenOrganizer,
-}: FeedProps & { onShare: () => void; onOpenChat: () => void; onOpenOrganizer: () => void }) {
+  onOpenCity,
+}: FeedProps & { onShare: () => void; onOpenChat: () => void; onOpenOrganizer: () => void; onOpenCity: () => void }) {
   const { user } = useAuth();
   const isOrganizer = Boolean(user && (user.organizer || user.account_type === 'organizer'));
   const { data: events, isLoading, isError, refetch } = useEvents();
@@ -153,23 +152,18 @@ export default function HomeFeed({
   // Boosted events still to come, shown in the ad slots in turn.
   const featured = useMemo(() => [...today, ...later.flatMap((g) => g.items)].filter((e) => Boolean(Number(e.featured))), [today, later]);
 
-  const askLocation = async () => {
-    const c = await loc.locate();
-    if (!c) toast.error("Impossible d'accéder à ta position. Vérifie les autorisations du navigateur.");
-  };
-
   return (
     <div className="flex flex-col min-h-full">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur px-page-margin pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md">
         <div className="flex items-center justify-between gap-gutter-sm">
-          <button type="button" onClick={askLocation} className="flex items-center gap-gutter-sm min-h-[44px] pr-gutter-sm rounded-full hover:bg-surface-container-low text-left min-w-0">
+          <button type="button" onClick={onOpenCity} aria-label={`Ta ville : ${loc.isReal ? placeName(loc.coords) : loc.city.name}. Changer`} className="flex items-center gap-gutter-sm min-h-[44px] pr-gutter-sm rounded-full hover:bg-surface-container-low text-left min-w-0">
             <span className="w-10 h-10 shrink-0 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
               {loc.status === 'locating' ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <MapPin size={20} aria-hidden />}
             </span>
             <span className="flex flex-col items-start min-w-0">
-              <span className="font-label text-label-md text-on-surface-variant">{loc.isReal ? 'Ta zone' : 'Touche pour te localiser'}</span>
+              <span className="font-label text-label-md text-on-surface-variant">{loc.isReal ? 'Ta zone' : 'Ta ville'}</span>
               <span className="flex items-center gap-gutter-xs font-title text-title-md text-on-surface truncate">
-                {loc.isReal ? areaName(loc.coords) : 'Lomé, Togo'}
+                {loc.isReal ? placeName(loc.coords) : `${loc.city.name}, Togo`}
                 <ChevronDown size={16} aria-hidden />
               </span>
             </span>
@@ -193,7 +187,7 @@ export default function HomeFeed({
             type="search"
             value={filters.search}
             onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-            placeholder="Jollof, DevFest, Tokoin…"
+            placeholder="Jollof, DevFest, Kara…"
             className="w-full min-h-[48px] pl-11 pr-gutter-lg rounded-full bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md"
           />
         </label>
@@ -252,7 +246,7 @@ export default function HomeFeed({
               text="Aucun événement ne correspond à tes filtres. Élargis la distance ou retire une catégorie."
               action={
                 <PrimaryButton className="w-auto min-h-[44px]" onClick={() => setFilters(DEFAULT_FILTERS)}>
-                  Voir tout Lomé
+                  Voir tout le Togo
                 </PrimaryButton>
               }
             />

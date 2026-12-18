@@ -35,7 +35,7 @@ export const SLIDES: Slide[] = [
     title: 'Découvre',
     text: "La carte et les repas gratuits autour de toi, en un coup d'œil.",
     photo: { src: '/images/event_party.jpg', alt: 'Une grande tablée dans une rue de quartier illuminée', focus: '50% 50%' },
-    pill: 'Lomé · Kpalimé · Kara',
+    pill: 'Lomé · Kara · Dapaong · tout le Togo',
   },
   {
     title: 'Participe',

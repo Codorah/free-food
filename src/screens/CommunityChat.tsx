@@ -72,7 +72,7 @@ export default function CommunityChat({ onBack, onOpenRules }: { onBack: () => v
             <span className="w-16 h-16 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
               <MessagesSquare size={28} aria-hidden />
             </span>
-            <p className="font-body text-body-md text-on-surface-variant">Aucun message pour l'instant. Dis bonjour à la communauté de Lomé !</p>
+            <p className="font-body text-body-md text-on-surface-variant">Aucun message pour l'instant. Dis bonjour à la communauté du Togo !</p>
           </div>
         ) : (
           messages.map((m) => {

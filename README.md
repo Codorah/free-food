@@ -4,7 +4,7 @@
 
 # Mivadounuu
 
-**Découvre les événements où tu peux manger gratuitement à Lomé.**
+**Découvre les événements où tu peux manger gratuitement, partout au Togo : Lomé, Kpalimé, Atakpamé, Sokodé, Kara, Dapaong…**
 
 Events tech, fêtes de quartier, campus, repas d’asso : la communauté signale les repas partagés,
 tu vois ce qui se passe près de toi et tu y vas.

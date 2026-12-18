@@ -5,7 +5,8 @@ import { EventsMap, type FlyTarget } from '../components/AppMap';
 import { goingLabel } from '../components/EventCard';
 import { IconButton, Tag } from '../components/ui';
 import { useEvents } from '../lib/api';
-import { activeFilterCount, applyFilters, categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, type Coords } from '../lib/events';
+import { whereLabel } from '../lib/cities';
+import { activeFilterCount, applyFilters, categoryOf, eventCoords, eventDistance, eventImage, formatWhen, type Coords } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { CategoryChips, type FeedProps } from './HomeFeed';
 
@@ -56,7 +57,7 @@ export default function MapScreen({ filters, setFilters, onOpenFilters, onOpenEv
               type="search"
               value={filters.search}
               onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-              placeholder="Chercher dans Lomé…"
+              placeholder="Chercher au Togo…"
               className="w-full min-h-[48px] pl-11 pr-gutter-lg rounded-full bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant shadow-card focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md"
             />
           </label>
@@ -76,7 +77,7 @@ export default function MapScreen({ filters, setFilters, onOpenFilters, onOpenEv
             <div className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
               <div className="flex items-center justify-between gap-gutter-xs">
                 <Tag className="shadow-none px-gutter-sm">{categoryOf(selected.type).label}</Tag>
-                <span className="font-label text-label-md text-on-surface-variant tabular-nums">{formatKm(eventDistance(selected, loc.coords))}</span>
+                <span className="font-label text-label-md text-on-surface-variant tabular-nums">{whereLabel(selected, loc.coords)}</span>
               </div>
               <h2 className="font-title text-title-md text-on-surface truncate">{selected.name}</h2>
               <p className="font-body text-body-sm text-on-surface-variant truncate">
