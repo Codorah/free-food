@@ -18,11 +18,11 @@ import {
   Star,
   Trash2,
   Users,
-  Utensils,
   X,
   type LucideIcon,
 } from 'lucide-react';
 import toast, { Toaster } from 'react-hot-toast';
+import BrandMark from '../components/BrandMark';
 import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../components/ui';
 import { request } from '../lib/api';
 import { useSubPages } from '../lib/subPages';
@@ -608,9 +608,7 @@ function Dashboard({ email }: { email: string }) {
     <div className="min-h-[100dvh] bg-surface">
       <div className="max-w-2xl mx-auto">
         <header className="px-page-margin h-16 flex items-center gap-gutter-md">
-          <div className="w-9 h-9 rounded-md bg-primary text-on-primary flex items-center justify-center">
-            <Utensils size={18} aria-hidden />
-          </div>
+          <BrandMark size={36} />
           <span className="font-headline text-headline-sm text-on-surface">
             Mivadounuu <span className="text-primary">Admin</span>
           </span>
@@ -671,9 +669,7 @@ function Login({ onDone }: { onDone: () => void }) {
     <main className="min-h-[100dvh] bg-surface flex items-center justify-center px-page-margin">
       <form onSubmit={submit} className={cx(card, 'w-full max-w-sm p-gutter-xl flex flex-col gap-gutter-lg')}>
         <div className="flex items-center gap-gutter-sm">
-          <div className="w-10 h-10 rounded-md bg-primary text-on-primary flex items-center justify-center">
-            <Utensils size={20} aria-hidden />
-          </div>
+          <BrandMark size={40} />
           <h1 className="font-headline text-headline-sm text-on-surface">
             Mivadounuu <span className="text-primary">Admin</span>
           </h1>

@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Utensils } from 'lucide-react';
+import BrandMark from '../components/BrandMark';
 import { request, setUnauthorizedHandler } from './api';
 import { setSessionUser } from './me';
 
@@ -162,9 +162,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   if (user === undefined) {
     return (
       <div className="h-[100dvh] flex flex-col items-center justify-center gap-gutter-md bg-surface" role="status" aria-label="Chargement">
-        <div className="w-14 h-14 rounded-xl bg-primary flex items-center justify-center text-on-primary shadow-sm animate-pulse">
-          <Utensils size={28} aria-hidden />
-        </div>
+        <BrandMark size={56} className="animate-pulse" />
         <span className="font-headline text-headline-md text-on-surface">Mivadounuu</span>
       </div>
     );

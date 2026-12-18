@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Download, Share, SquarePlus, Utensils, X } from 'lucide-react';
+import { Download, Share, SquarePlus, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import { DISMISSED_KEY, installOffer, isIos, type InstallOffer } from '../lib/install';
+import BrandMark from './BrandMark';
 import { PrimaryButton } from './ui';
 
 interface InstallPromptEvent extends Event {
@@ -82,9 +83,7 @@ export default function InstallBanner({ enabled }: { enabled: boolean }) {
       style={{ bottom: 'calc(72px + env(safe-area-inset-bottom, 0px) + 12px)' }}
     >
       <div className="flex items-start gap-gutter-md">
-        <div className="w-12 h-12 rounded-md bg-primary text-on-primary flex items-center justify-center shrink-0">
-          <Utensils size={24} aria-hidden />
-        </div>
+        <BrandMark size={48} />
         <div className="flex-1 min-w-0 flex flex-col gap-gutter-xs">
           <h2 id="install-title" className="font-title text-title-lg text-on-surface">
             Installe Mivadounuu
