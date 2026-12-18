@@ -32,15 +32,18 @@ export default function EventCard({
     >
       <div className="relative w-full h-44 rounded-md overflow-hidden bg-surface-container">
         <img src={eventImage(event)} alt="" loading="lazy" className="w-full h-full object-cover" />
-        <Tag className="absolute top-gutter-sm left-gutter-sm">
-          <cat.icon size={14} aria-hidden />
-          {cat.label}
-        </Tag>
-        {km && (
-          <Tag tone="white" className="absolute top-gutter-sm right-gutter-sm tabular-nums">
-            {km}
+        {/* Side by side when they fit, the distance goes under when the town name is long: never on top of each other. */}
+        <div className="absolute inset-x-gutter-sm top-gutter-sm flex flex-wrap items-start justify-between gap-gutter-xs">
+          <Tag>
+            <cat.icon size={14} aria-hidden />
+            {cat.label}
           </Tag>
-        )}
+          {km && (
+            <Tag tone="white" className="ml-auto tabular-nums">
+              {km}
+            </Tag>
+          )}
+        </div>
         {Boolean(Number(event.featured)) && (
           <Tag className="absolute bottom-gutter-sm left-gutter-sm bg-primary text-on-primary">
             <Star size={14} aria-hidden />À la une

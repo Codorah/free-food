@@ -92,20 +92,22 @@ function NowCard({ event, from, now, onOpen }: { event: EventSummary; from: Coor
     >
       <div className="relative w-full h-[120px] rounded-md overflow-hidden bg-surface-container">
         <img src={eventImage(event)} alt="" loading="lazy" className="w-full h-full object-cover" />
-        <span
-          className={cx(
-            'absolute top-gutter-sm left-gutter-sm inline-flex items-center gap-gutter-xs px-gutter-sm py-[2px] rounded-full font-label text-label-md shadow-sm',
-            badge.live ? 'bg-success text-on-success' : 'bg-secondary-container text-on-secondary-container',
+        <div className="absolute inset-x-gutter-sm top-gutter-sm flex flex-wrap items-start justify-between gap-gutter-xs">
+          <span
+            className={cx(
+              'inline-flex items-center gap-gutter-xs px-gutter-sm py-[2px] rounded-full font-label text-label-md shadow-sm',
+              badge.live ? 'bg-success text-on-success' : 'bg-secondary-container text-on-secondary-container',
+            )}
+          >
+            {badge.live && <span className="w-1.5 h-1.5 rounded-full bg-on-success animate-pulse" aria-hidden />}
+            {badge.label}
+          </span>
+          {km && (
+            <Tag tone="white" className="ml-auto tabular-nums">
+              {km}
+            </Tag>
           )}
-        >
-          {badge.live && <span className="w-1.5 h-1.5 rounded-full bg-on-success animate-pulse" aria-hidden />}
-          {badge.label}
-        </span>
-        {km && (
-          <Tag tone="white" className="absolute top-gutter-sm right-gutter-sm tabular-nums">
-            {km}
-          </Tag>
-        )}
+        </div>
         {Boolean(Number(event.registration_required)) && (
           <Tag tone="white" className="absolute bottom-gutter-sm left-gutter-sm">
             <ClipboardList size={14} aria-hidden />
@@ -156,19 +158,20 @@ export default function HomeFeed({
     <div className="flex flex-col min-h-full">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur px-page-margin pt-gutter-lg pb-gutter-md flex flex-col gap-gutter-md">
         <div className="flex items-center justify-between gap-gutter-sm">
-          <button type="button" onClick={onOpenCity} aria-label={`Ta ville : ${loc.isReal ? placeName(loc.coords) : loc.city.name}. Changer`} className="flex items-center gap-gutter-sm min-h-[44px] pr-gutter-sm rounded-full hover:bg-surface-container-low text-left min-w-0">
+          <button type="button" onClick={onOpenCity} aria-label={`Ta ville : ${loc.isReal ? placeName(loc.coords) : loc.city.name}. Changer`} className="flex items-center gap-gutter-sm min-h-[44px] pr-gutter-sm rounded-full hover:bg-surface-container-low text-left min-w-0 flex-1">
             <span className="w-10 h-10 shrink-0 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center">
               {loc.status === 'locating' ? <Loader2 size={20} className="animate-spin" aria-hidden /> : <MapPin size={20} aria-hidden />}
             </span>
             <span className="flex flex-col items-start min-w-0">
               <span className="font-label text-label-md text-on-surface-variant">{loc.isReal ? 'Ta zone' : 'Ta ville'}</span>
-              <span className="flex items-center gap-gutter-xs font-title text-title-md text-on-surface truncate">
-                {loc.isReal ? placeName(loc.coords) : `${loc.city.name}, Togo`}
-                <ChevronDown size={16} aria-hidden />
+              <span className="flex items-center gap-gutter-xs font-title text-title-md text-on-surface max-w-full">
+                {/* Long names (« Près de Niamtougou ») end with « … » instead of running under the buttons. */}
+                <span className="truncate">{loc.isReal ? placeName(loc.coords) : `${loc.city.name}, Togo`}</span>
+                <ChevronDown size={16} className="shrink-0" aria-hidden />
               </span>
             </span>
           </button>
-          <div className="flex items-center gap-gutter-sm">
+          <div className="flex items-center gap-gutter-sm shrink-0">
             <IconButton
               label={unread ? `Communauté, ${unread} nouveau${unread > 1 ? 'x' : ''} message${unread > 1 ? 's' : ''}` : 'Communauté'}
               icon={MessageCircle}
