@@ -1,4 +1,5 @@
-import { distanceKm, formatKm, type Coords, type EventSummary } from './events';
+import type { EventSummary } from './events';
+import { distanceKm, formatKm, type Coords } from './geo';
 
 /** The big towns of Togo, south to north. The app works everywhere; these are the reference points. */
 export interface City extends Coords {

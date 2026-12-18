@@ -95,3 +95,28 @@ test('join: the database itself refuses the same person twice on one event', asy
   await assert.rejects(db.run('INSERT INTO participants (event_id, user_email) VALUES (?, ?)', 1, 'u_a'));
   await db.run('INSERT INTO participants (event_id, user_email) VALUES (?, ?)', 1, 'u_b');
 });
+
+test('profile: once the identity is verified, the legal name is locked (the pseudo can still change)', async () => {
+  const me = await (await send('GET', '/api/auth/me', undefined, guest)).json();
+  assert.equal((await send('PATCH', `/api/admin/users/${me.id}`, { verified: true }, admin)).status, 200);
+  const rename = await send('PATCH', '/api/auth/me', { first_name: 'Autre', last_name: 'PERSONNE' }, guest);
+  assert.equal(rename.status, 409);
+  const legacy = await send('PATCH', '/api/auth/me', { real_name: 'Autre Personne' }, guest);
+  assert.equal(legacy.status, 409);
+  const pseudo = await send('PATCH', '/api/auth/me', { pseudo: 'Invite2', first_name: me.first_name, last_name: me.last_name }, guest);
+  assert.equal(pseudo.status, 200);
+  const after = await (await send('GET', '/api/auth/me', undefined, guest)).json();
+  assert.equal(after.pseudo, 'Invite2');
+  assert.equal(after.last_name, me.last_name);
+  assert.equal(after.verified, true);
+});
+
+test('identity: the database keeps a single pending request per person', async () => {
+  const { ensureSchema } = await import('./schema.ts');
+  const db = sqliteDb(new Database(':memory:'));
+  await ensureSchema(db);
+  await db.run("INSERT INTO identity_checks (user_id, doc_type) VALUES ('u_a', 'cni')");
+  await assert.rejects(db.run("INSERT INTO identity_checks (user_id, doc_type) VALUES ('u_a', 'cni')"));
+  await db.run("UPDATE identity_checks SET status = 'refused' WHERE user_id = 'u_a'");
+  await db.run("INSERT INTO identity_checks (user_id, doc_type) VALUES ('u_a', 'passeport')"); // a new try after a refusal
+});

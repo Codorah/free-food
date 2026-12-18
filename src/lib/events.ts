@@ -2,6 +2,8 @@ import { addDays, differenceInCalendarDays, differenceInMinutes, format, isSameD
 import { fr } from 'date-fns/locale';
 import { GraduationCap, HandHeart, Laptop, PartyPopper, type LucideIcon } from 'lucide-react';
 import type { Reaction } from './community';
+import { cityOf } from './cities';
+import { distanceKm, type Coords } from './geo';
 
 export type Certainty = 'confirmed' | 'probable' | 'unknown';
 
@@ -215,19 +217,7 @@ export function splitFeed<T extends Pick<EventSummary, 'date' | 'time'>>(
 
 /* ---------- Distance ---------- */
 
-export interface Coords {
-  lat: number;
-  lng: number;
-}
-
-export function distanceKm(a: Coords, b: Coords): number {
-  const R = 6371;
-  const toRad = (x: number) => (x * Math.PI) / 180;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(a.lat)) * Math.cos(toRad(b.lat)) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
+export { distanceKm, formatKm, type Coords } from './geo';
 
 export const eventCoords = (e: Pick<EventSummary, 'latitude' | 'longitude'>): Coords | null =>
   e.latitude != null && e.longitude != null ? { lat: e.latitude, lng: e.longitude } : null;
@@ -237,11 +227,6 @@ export function eventDistance(e: Pick<EventSummary, 'latitude' | 'longitude'>, f
   return c ? distanceKm(from, c) : null;
 }
 
-export function formatKm(km: number | null): string | null {
-  if (km == null) return null;
-  if (km < 1) return `${Math.max(100, Math.round(km * 10) * 100)} m`;
-  return `${km.toLocaleString('fr-FR', { maximumFractionDigits: km < 10 ? 1 : 0 })} km`;
-}
 
 /* ---------- Filters ---------- */
 
@@ -290,12 +275,15 @@ function matchesWhen(d: Date, when: When, now: Date): boolean {
   }
 }
 
+/** Town of an event, from its pin, so « Kara » finds the events placed in Kara. */
+const townOf = (e: Pick<EventSummary, 'latitude' | 'longitude'>) => (e.latitude != null && e.longitude != null ? cityOf({ lat: e.latitude, lng: e.longitude }).name : '');
+
 export function applyFilters<T extends EventSummary>(events: T[], f: Filters, from: Coords, now = new Date()): T[] {
   const q = normalize(f.search.trim());
   return sortByDate(
     events.filter((e) => {
       if (isPastDay(e, now)) return false;
-      if (q && !normalize(`${e.name} ${e.location} ${e.type ?? ''} ${e.description ?? ''}`).includes(q)) return false;
+      if (q && !normalize(`${e.name} ${e.location} ${e.type ?? ''} ${e.description ?? ''} ${townOf(e)}`).includes(q)) return false;
       if (f.types.length && !f.types.includes(categoryOf(e.type).id)) return false;
       if (!matchesWhen(eventDate(e), f.when, now)) return false;
       if (f.maxKm < MAX_KM) {

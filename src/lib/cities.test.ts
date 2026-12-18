@@ -37,3 +37,17 @@ test('cities: an event in another town says which one', () => {
   assert.match(whereLabel(tokoin, lome)!, /^\d/); // same town: just the distance
   assert.equal(whereLabel({ latitude: null, longitude: null }, lome), null);
 });
+
+test('cities: searching a town finds its events, even when the address does not name it', async () => {
+  const { applyFilters, DEFAULT_FILTERS } = await import('./events.ts');
+  const base = { id: 1, name: 'Buffet', location: 'Grand marché', date: '2099-01-10', time: '12:00', type: 'Fête', food_certainty: 'confirmed', description: null };
+  const events = [
+    { ...base, id: 1, latitude: 9.55, longitude: 1.19 }, // Kara
+    { ...base, id: 2, latitude: 6.15, longitude: 1.215 }, // Lomé
+  ] as never[];
+  const from = { lat: 6.1375, lng: 1.2123 };
+  const found = applyFilters(events, { ...DEFAULT_FILTERS, search: 'kara' }, from, new Date('2099-01-01')) as { id: number }[];
+  assert.deepEqual(found.map((e) => e.id), [1]);
+  const lome = applyFilters(events, { ...DEFAULT_FILTERS, search: 'Lomé' }, from, new Date('2099-01-01')) as { id: number }[];
+  assert.deepEqual(lome.map((e) => e.id), [2]);
+});

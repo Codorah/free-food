@@ -151,4 +151,6 @@ export async function ensureSchema(db: Db): Promise<void> {
   // « J'y vais » once per person and event, even after a double tap.
   await db.exec('DELETE FROM participants WHERE id NOT IN (SELECT MIN(id) FROM participants GROUP BY event_id, user_email)');
   await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS participants_once ON participants (event_id, user_email)');
+  // One identity request waiting per person, even after a double send.
+  await db.exec("CREATE UNIQUE INDEX IF NOT EXISTS identity_one_pending ON identity_checks (user_id) WHERE status = 'pending'");
 }

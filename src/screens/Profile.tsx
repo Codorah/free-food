@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { BadgeCheck, Briefcase, CalendarCheck, Clock, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Plus, Radar, ScrollText, ShieldAlert, UserPlus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SuspendedNotice } from '../components/CommunitySheets';
-import { Avatar, Menu, MenuRow, PrimaryButton } from '../components/ui';
+import { Avatar, Menu, MenuRow, PrimaryButton, cx } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { useIdentity } from '../lib/useIdentity';
@@ -15,7 +15,7 @@ const inputCls =
   'w-full min-h-[44px] px-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
 
 /** Pseudo + private first and last name (as on the ID card), edited together. */
-function EditAccount({ pseudo, firstName, lastName, onDone }: { pseudo: string; firstName: string; lastName: string; onDone: () => void }) {
+function EditAccount({ pseudo, firstName, lastName, locked, onDone }: { pseudo: string; firstName: string; lastName: string; locked: boolean; onDone: () => void }) {
   const { updateProfile } = useAuth();
   const [p, setP] = useState(pseudo);
   const [first, setFirst] = useState(firstName);
@@ -45,12 +45,14 @@ function EditAccount({ pseudo, firstName, lastName, onDone }: { pseudo: string; 
       </label>
       <label className="flex flex-col gap-gutter-xs">
         <span className="font-label text-label-md text-on-surface">Prénom</span>
-        <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={40} required autoComplete="given-name" className={inputCls} />
+        <input value={first} onChange={(e) => setFirst(e.target.value)} maxLength={40} required readOnly={locked} autoComplete="given-name" className={cx(inputCls, locked && 'bg-surface-container-low text-on-surface-variant')} />
       </label>
       <label className="flex flex-col gap-gutter-xs">
         <span className="font-label text-label-md text-on-surface">Nom (comme sur ta CNI)</span>
-        <input value={last} onChange={(e) => setLast(e.target.value)} maxLength={40} required autoComplete="family-name" className={inputCls} />
-        <span className="font-body text-body-sm text-on-surface-variant">Prénom et nom ne sont jamais visibles par les autres.</span>
+        <input value={last} onChange={(e) => setLast(e.target.value)} maxLength={40} required readOnly={locked} autoComplete="family-name" className={cx(inputCls, locked && 'bg-surface-container-low text-on-surface-variant')} />
+        <span className="font-body text-body-sm text-on-surface-variant">
+          {locked ? 'Ton identité est vérifiée : ton prénom et ton nom ne peuvent plus être changés.' : 'Prénom et nom ne sont jamais visibles par les autres.'}
+        </span>
       </label>
       {error && (
         <p role="alert" className="font-body text-body-md text-error">
@@ -126,7 +128,7 @@ export default function Profile({
         {user ? (
           <section className="bg-surface-container-lowest rounded-xl p-gutter-lg border border-surface-container shadow-card flex flex-col gap-gutter-md">
             {editing ? (
-              <EditAccount pseudo={user.pseudo} firstName={user.first_name ?? user.real_name ?? ''} lastName={user.last_name ?? ''} onDone={() => setEditing(false)} />
+              <EditAccount pseudo={user.pseudo} firstName={user.first_name ?? user.real_name ?? ''} lastName={user.last_name ?? ''} locked={user.verified} onDone={() => setEditing(false)} />
             ) : (
               <div className="flex items-center gap-gutter-md">
                 <Avatar userId={MY_ID} label={user.pseudo} size={64} className="border-primary-container" />

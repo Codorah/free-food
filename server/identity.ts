@@ -59,15 +59,23 @@ export function registerIdentity(app: express.Express, deps: { db: Db; requireUs
       const pending = await db.get('SELECT 1 AS x FROM identity_checks WHERE user_id = ? AND status = ?', req.userId, 'pending');
       if (pending) return res.status(409).json({ error: 'Ta demande est déjà en cours de vérification.' });
 
-      await db.insert(
-        'INSERT INTO identity_checks (user_id, doc_type, document, document_mime, selfie, selfie_mime) VALUES (?, ?, ?, ?, ?, ?)',
-        req.userId,
-        docType,
-        document.buffer,
-        MIME[docExt],
-        selfie.buffer,
-        MIME[selfieExt],
-      );
+      try {
+        await db.insert(
+          'INSERT INTO identity_checks (user_id, doc_type, document, document_mime, selfie, selfie_mime) VALUES (?, ?, ?, ?, ?, ?)',
+          req.userId,
+          docType,
+          document.buffer,
+          MIME[docExt],
+          selfie.buffer,
+          MIME[selfieExt],
+        );
+      } catch (e) {
+        // Sent twice at the same moment: the database keeps the first one.
+        if (await db.get('SELECT 1 AS x FROM identity_checks WHERE user_id = ? AND status = ?', req.userId, 'pending')) {
+          return res.status(409).json({ error: 'Ta demande est déjà en cours de vérification.' });
+        }
+        throw e;
+      }
       res.status(201).json({ status: 'pending', doc_type: docType });
     });
   });

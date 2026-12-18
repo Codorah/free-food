@@ -322,6 +322,10 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
       if ('error' in names) return res.status(400).json({ error: names.error });
       ({ firstName, lastName, realName } = names);
     }
+    // The verified badge vouches for this name: it can't change afterwards (the pseudo can).
+    if (user.verified && (realName !== user.real_name || firstName !== (user.first_name ?? null) || lastName !== (user.last_name ?? null))) {
+      return res.status(409).json({ error: 'Ton identité est vérifiée : ton prénom et ton nom ne peuvent plus être changés.' });
+    }
     await db.run('UPDATE users SET pseudo = ?, real_name = ?, first_name = ?, last_name = ? WHERE id = ?', pseudo, realName, firstName, lastName, user.id);
     res.json(toPublic((await byId(user.id))!));
   });
