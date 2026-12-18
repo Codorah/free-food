@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from 'react';
-import { ArrowLeft, BadgeCheck, Camera, Check, Clock, IdCard, Lock, RotateCcw, ShieldAlert, UserRound, type LucideIcon } from 'lucide-react';
-import { IconButton, PrimaryButton, Spinner, TopBar, cx } from '../components/ui';
+import { ArrowLeft, BadgeCheck, Camera, Check, Clock, IdCard, Lock, RotateCcw, ShieldAlert, UserRound, WifiOff, type LucideIcon } from 'lucide-react';
+import { EmptyState, IconButton, PrimaryButton, Spinner, TopBar, cx } from '../components/ui';
 import { useAuth } from '../lib/auth';
 import { DOC_TYPES, docLabel, shrinkPhoto, type DocType } from '../lib/identity';
 import { useIdentity, useSubmitIdentity } from '../lib/useIdentity';
@@ -121,7 +121,7 @@ function StatusCard({ tone, icon: Icon, title, children }: { tone: 'good' | 'wai
 export default function IdentityScreen({ onBack }: { onBack: () => void }) {
   const ref = useDialog<HTMLDivElement>(onBack);
   const { user } = useAuth();
-  const { data: status, isLoading } = useIdentity(Boolean(user));
+  const { data: status, isLoading, isError, refetch, isFetching } = useIdentity(Boolean(user));
   const submit = useSubmitIdentity();
   const [docType, setDocType] = useState<DocType>('cni');
   const [docPhoto, setDocPhoto] = useState<Picked | null>(null);
@@ -157,13 +157,24 @@ export default function IdentityScreen({ onBack }: { onBack: () => void }) {
           <StatusCard tone="wait" icon={Clock} title="Vérification en cours">
             L'équipe regarde ta {docLabel(status.doc_type).toLowerCase()} et ton selfie, en général sous 48&nbsp;h. Tu verras le badge « Vérifié » sur ton profil dès que c'est bon.
           </StatusCard>
+        ) : isError && !status ? (
+          <EmptyState
+            icon={WifiOff}
+            title="Connexion impossible"
+            text="On n'arrive pas à savoir où en est ta vérification. Vérifie ta connexion et réessaie."
+            action={
+              <PrimaryButton className="w-auto min-h-[44px]" loading={isFetching} disabled={isFetching} onClick={() => void refetch()}>
+                Réessayer
+              </PrimaryButton>
+            }
+          />
         ) : null}
 
         {showForm && (
           <>
             {status?.status === 'refused' && (
               <StatusCard tone="bad" icon={ShieldAlert} title="Ta demande n'a pas été acceptée">
-                {status.reason ? `Raison : ${status.reason}.` : ''} Tu peux renvoyer de nouvelles photos ci-dessous.
+                {status.reason ? `Raison : ${status.reason.replace(/[.\s]+$/, '')}.` : ''} Tu peux renvoyer de nouvelles photos ci-dessous.
               </StatusCard>
             )}
 
