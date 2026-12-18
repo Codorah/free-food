@@ -16,7 +16,8 @@ import MapScreen from './screens/MapScreen';
 import Onboarding from './screens/Onboarding';
 import OrganizerSpace from './screens/OrganizerSpace';
 import Profile from './screens/Profile';
-import { stepsToLeave } from './lib/subPages';
+import RulesScreen from './screens/RulesScreen';
+import { stepsToLeave, useSubPages } from './lib/subPages';
 
 /** Screens shown on top of a tab. Mirrored in browser history so the phone's back button closes them. */
 type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' } | { kind: 'organizer' };
@@ -38,6 +39,9 @@ export default function App() {
   // Visitors who arrive from a shared link go straight to the event, without the welcome.
   const [onboarded, setOnboarded] = useState(() => user != null || localStorage.getItem(ONBOARDED_KEY) === '1' || readDeepLink() != null);
   const [authMode, setAuthMode] = useState<'signup' | 'login' | null>(null);
+  // The rules open over anything (chat, sign-up form…); the phone's back button closes them.
+  const rules = useSubPages<true>('rules');
+  const openRules = () => rules.go(true);
 
   const open = useCallback((next: Overlay) => {
     window.history.pushState({ midounu: next }, '', next.kind === 'detail' ? `/?event=${next.id}` : window.location.pathname + window.location.search);
@@ -93,7 +97,7 @@ export default function App() {
   const feedProps = { filters, setFilters, onOpenFilters: () => open({ kind: 'filters' }), onOpenEvent: openEvent };
 
   // While a full-screen layer is open, the screen behind can't be reached by Tab or a screen reader.
-  const layerOpen = !onboarded || shownAuth != null || (overlay != null && overlay.kind !== 'detail');
+  const layerOpen = !onboarded || shownAuth != null || rules.page != null || (overlay != null && overlay.kind !== 'detail');
 
   const screenKey = overlay?.kind === 'detail' ? `event-${overlay.id}` : tab === 'agenda' ? `agenda-${agendaTab}` : tab;
 
@@ -101,7 +105,7 @@ export default function App() {
     // Respect the OS "reduce motion" setting for every JS animation (slides, sheets).
     <MotionConfig reducedMotion="user">
       <div className="h-[100dvh] w-full bg-surface-container flex justify-center">
-        <div className="relative w-full max-w-[440px] h-full bg-surface flex flex-col overflow-hidden sm:shadow-float">
+        <div id="app-shell" className="relative w-full max-w-[440px] h-full bg-surface flex flex-col overflow-hidden sm:shadow-float">
           <main ref={mainRef} inert={layerOpen} className={tab === 'map' && overlay?.kind !== 'detail' ? 'flex-1 relative overflow-hidden' : 'flex-1 relative overflow-y-auto overscroll-contain'}>
             {/* Each screen starts at the top: the scroll container is shared between screens. */}
             <AnimatePresence mode="wait" initial={false} onExitComplete={() => mainRef.current?.scrollTo(0, 0)}>
@@ -114,7 +118,7 @@ export default function App() {
                 className={tab === 'map' && overlay?.kind !== 'detail' ? 'h-full' : 'min-h-full'}
               >
                 {overlay?.kind === 'detail' ? (
-                  <EventDetail eventId={overlay.id} onBack={close} />
+                  <EventDetail eventId={overlay.id} onBack={close} onOpenRules={openRules} />
                 ) : tab === 'home' ? (
                   <HomeFeed {...feedProps} onShare={() => goTab('create')} onOpenChat={() => open({ kind: 'chat' })} onOpenOrganizer={() => open({ kind: 'organizer' })} />
                 ) : tab === 'map' ? (
@@ -142,6 +146,7 @@ export default function App() {
                     onOpenOrganizer={() => open({ kind: 'organizer' })}
                     onOpenEvent={openEvent}
                     onCreate={() => goTab('create')}
+                    onOpenRules={openRules}
                     onSignup={() => openAuth('signup')}
                     onLogin={() => openAuth('login')}
                   />
@@ -167,18 +172,16 @@ export default function App() {
               />
             )}
           </AnimatePresence>
-          {overlay?.kind === 'chat' && <CommunityChat onBack={close} />}
+          {overlay?.kind === 'chat' && <CommunityChat onBack={close} onOpenRules={openRules} />}
           {overlay?.kind === 'organizer' && user && <OrganizerSpace onBack={close} onCreate={() => goTab('create')} onOpenEvent={(id) => open({ kind: 'detail', id })} />}
 
-          <AnimatePresence>
-            {!onboarded && !shownAuth && <Onboarding key="onboarding" onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />}
-          </AnimatePresence>
+          <AnimatePresence>{!onboarded && !shownAuth && <Onboarding key="onboarding" onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />}</AnimatePresence>
 
           <InstallBanner enabled={onboarded && !shownAuth && !overlay} />
 
-          <AnimatePresence>
-            {shownAuth && <AuthScreen key="auth" mode={shownAuth} reason={prompt} onModeChange={setAuthMode} onClose={closeAuth} />}
-          </AnimatePresence>
+          <AnimatePresence>{shownAuth && <AuthScreen key="auth" mode={shownAuth} reason={prompt} onModeChange={setAuthMode} onClose={closeAuth} onOpenRules={openRules} />}</AnimatePresence>
+
+          {rules.page && <RulesScreen onBack={rules.back} />}
 
           <Toaster
             position="top-center"
@@ -195,7 +198,9 @@ export default function App() {
                 padding: '10px 16px',
               },
               success: { iconTheme: { primary: '#15803d', secondary: '#fff' } },
-              error: { iconTheme: { primary: '#ff716c', secondary: '#312e2a' } },
+              error: {
+                iconTheme: { primary: '#ff716c', secondary: '#312e2a' },
+              },
             }}
           />
         </div>

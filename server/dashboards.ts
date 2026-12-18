@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import express from 'express';
 import { verifyPassword } from './auth.js';
+import { deleteContent, dismissReports, isTarget, reportGroups } from './community.js';
 import type { Db } from './db.js';
 
 /** What an organizer can buy. Paid by Flooz / Mixx, validated by hand in the admin for now. */
@@ -22,6 +23,7 @@ export function validateOrganizerRequest(b: Record<string, unknown>): { value: {
 /** Removes an event and everything attached to it. */
 async function deleteEvent(db: Db, id: number): Promise<void> {
   await db.tx(async (t) => {
+    await t.run("DELETE FROM reactions WHERE target_type = 'comment' AND target_id IN (SELECT id FROM comments WHERE event_id = ?)", id);
     for (const table of ['participants', 'comments', 'reports', 'boosts']) await t.run(`DELETE FROM ${table} WHERE event_id = ?`, id);
     await t.run('DELETE FROM events WHERE id = ?', id);
   });
@@ -200,7 +202,7 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
       count('SELECT COUNT(*) AS n FROM participants'),
       count('SELECT COUNT(*) AS n FROM comments'),
       count('SELECT COUNT(*) AS n FROM chat_messages'),
-      count('SELECT COUNT(*) AS n FROM reports'),
+      count('SELECT COUNT(*) AS n FROM (SELECT DISTINCT target_type, COALESCE(target_id, event_id) AS t FROM reports) AS reported'),
       count("SELECT COUNT(*) AS n FROM boosts WHERE status = 'pending'"),
       count("SELECT COALESCE(SUM(amount), 0) AS n FROM boosts WHERE status = 'approved'"),
     ]);
@@ -210,7 +212,7 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
 
   router.get('/users', async (_req, res) => {
     res.json(await db.all(
-          `SELECT u.id, u.pseudo, u.phone, u.real_name, u.verified, u.account_type, u.role, u.created_at,
+          `SELECT u.id, u.pseudo, u.phone, u.real_name, u.verified, u.account_type, u.role, u.created_at, u.suspended_until,
             (SELECT COUNT(*) FROM events WHERE reporter_email = u.id) AS events_count,
             (SELECT COUNT(*) FROM participants WHERE user_email = u.id) AS going_count
           FROM users u ORDER BY u.created_at DESC`,
@@ -222,6 +224,11 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
     if (!u) return res.status(404).json({ error: 'Utilisateur introuvable.' });
     if (typeof req.body?.verified === 'boolean') await db.run('UPDATE users SET verified = ? WHERE id = ?', req.body.verified ? 1 : 0, req.params.id);
     if (typeof req.body?.organizer === 'boolean') await db.run('UPDATE users SET role = ? WHERE id = ?', req.body.organizer ? 'organizer' : 'user', req.params.id);
+    // Suspension: N days without posting (0 lifts it).
+    const days = req.body?.suspended_days;
+    if (typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365) {
+      await db.run('UPDATE users SET suspended_until = ? WHERE id = ?', days ? Date.now() + days * DAY : null, req.params.id);
+    }
     res.json({ success: true });
   });
 
@@ -256,14 +263,23 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
   });
 
   router.get('/reports', async (_req, res) => {
-    res.json(await db.all(
-          `SELECT r.id, r.event_id, r.reason, r.created_at, e.name AS event_name, u.pseudo AS reporter_name
-          FROM reports r JOIN events e ON e.id = r.event_id LEFT JOIN users u ON u.id = r.user_email ORDER BY r.id DESC`,
-    ));
+    res.json(await reportGroups(db));
   });
 
-  router.delete('/reports/:id', async (req, res) => {
-    await db.run('DELETE FROM reports WHERE id = ?', Number(req.params.id));
+  router.post('/reports/dismiss', async (req, res) => {
+    const id = Number(req.body?.target_id);
+    if (!isTarget(req.body?.target_type) || !Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Signalement invalide.' });
+    await dismissReports(db, req.body.target_type, id);
+    res.json({ success: true });
+  });
+
+  router.delete('/comments/:id', async (req, res) => {
+    await deleteContent(db, 'comment', Number(req.params.id));
+    res.json({ success: true });
+  });
+
+  router.delete('/chat/:id', async (req, res) => {
+    await deleteContent(db, 'chat', Number(req.params.id));
     res.json({ success: true });
   });
 

@@ -1,6 +1,7 @@
 import { addDays, differenceInCalendarDays, differenceInMinutes, format, isSameDay, startOfDay } from 'date-fns';
 import { fr } from 'date-fns/locale';
 import { GraduationCap, HandHeart, Heart, Laptop, PartyPopper, type LucideIcon } from 'lucide-react';
+import type { Reaction } from './community';
 
 export type Certainty = 'confirmed' | 'probable' | 'unknown';
 
@@ -35,6 +36,7 @@ export interface EventComment {
   user_name: string | null;
   content: string;
   created_at: string;
+  reactions?: Reaction[];
 }
 
 export interface EventDetail extends EventSummary {

@@ -56,6 +56,7 @@ interface AdminUser {
   created_at: string;
   events_count: number;
   going_count: number;
+  suspended_until: number | null;
 }
 interface AdminEvent {
   id: number;
@@ -71,13 +72,20 @@ interface AdminEvent {
   comment_count: number;
   report_count: number;
 }
+/** Everything reported about one event, comment or chat message (see server/community.ts). */
 interface Report {
-  id: number;
-  event_id: number;
-  reason: string | null;
-  created_at: string;
-  event_name: string;
-  reporter_name: string | null;
+  target_type: 'event' | 'comment' | 'chat';
+  target_id: number;
+  count: number;
+  reasons: string[];
+  reporters: string[];
+  last_at: string;
+  content: string;
+  event_id: number | null;
+  author_id: string | null;
+  author_name: string | null;
+  author_suspended_until: number | null;
+  hidden: boolean;
 }
 interface OrgRequest {
   id: number;
@@ -274,6 +282,28 @@ function Boosts() {
   );
 }
 
+const TARGET_LABEL: Record<Report['target_type'], string> = { event: 'Événement', comment: 'Commentaire', chat: 'Message (discussion)' };
+const DELETE_PATH: Record<Report['target_type'], string> = { event: 'events', comment: 'comments', chat: 'chat' };
+const until = (ms: number) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
+const isSuspended = (ms: number | null) => ms != null && ms > Date.now();
+
+function SuspendButton({ userId, name, suspendedUntil }: { userId: string; name: string; suspendedUntil: number | null }) {
+  const act = useAction();
+  return isSuspended(suspendedUntil) ? (
+    <SmallButton icon={Check} onClick={() => act.mutate({ path: `users/${userId}`, init: json({ suspended_days: 0 }, 'PATCH'), done: `${name} peut de nouveau écrire` })}>
+      Lever la suspension
+    </SmallButton>
+  ) : (
+    <SmallButton
+      tone="bad"
+      icon={Ban}
+      onClick={() => confirm(`Suspendre ${name} pendant 7 jours ? Il ou elle pourra lire mais plus écrire ni publier.`) && act.mutate({ path: `users/${userId}`, init: json({ suspended_days: 7 }, 'PATCH'), done: `${name} suspendu·e 7 jours` })}
+    >
+      Suspendre 7 j
+    </SmallButton>
+  );
+}
+
 function Reports() {
   const { data, error } = useAdmin<Report[]>('reports');
   const act = useAction();
@@ -281,30 +311,56 @@ function Reports() {
   if (!data.length) return <Empty text="Aucun signalement. Tout va bien 🎉" />;
   return (
     <ul className="flex flex-col gap-gutter-md">
-      {data.map((r) => (
-        <li key={r.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
-          <h2 className="font-title text-title-lg text-on-surface">{r.event_name}</h2>
-          <p className="font-body text-body-md text-on-surface">{r.reason || 'Sans motif'}</p>
-          <p className="font-body text-body-sm text-on-surface-variant">
-            Signalé par {r.reporter_name ?? 'un visiteur'} · {day(r.created_at)}
-          </p>
-          <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
-            <a href={`/?event=${r.event_id}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full font-label text-label-md border border-outline-variant">
-              <Eye size={16} aria-hidden /> Voir
-            </a>
-            <SmallButton icon={Check} onClick={() => act.mutate({ path: `reports/${r.id}`, init: { method: 'DELETE' }, done: 'Signalement ignoré' })}>
-              Ignorer
-            </SmallButton>
-            <SmallButton
-              tone="bad"
-              icon={Trash2}
-              onClick={() => confirm(`Supprimer « ${r.event_name} » et tout ce qui y est attaché ?`) && act.mutate({ path: `events/${r.event_id}`, init: { method: 'DELETE' }, done: 'Événement supprimé' })}
-            >
-              Supprimer l'événement
-            </SmallButton>
-          </div>
-        </li>
-      ))}
+      {data.map((r) => {
+        const what = TARGET_LABEL[r.target_type];
+        const link = r.event_id ?? (r.target_type === 'event' ? r.target_id : null);
+        return (
+          <li key={`${r.target_type}-${r.target_id}`} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
+            <div className="flex flex-wrap items-center gap-gutter-sm">
+              <span className="px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface font-label text-label-sm">{what}</span>
+              <span className="px-gutter-sm py-0.5 rounded-full bg-error/10 text-error font-label text-label-sm tabular-nums">
+                {r.count} signalement{r.count > 1 ? 's' : ''}
+              </span>
+              {r.hidden && (
+                <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">
+                  <EyeOff size={12} aria-hidden /> Caché automatiquement
+                </span>
+              )}
+            </div>
+            <blockquote className="px-gutter-md py-gutter-sm rounded-lg bg-surface-container-low border-l-4 border-error/50 font-body text-body-md text-on-surface break-words whitespace-pre-wrap">
+              {r.content || '(contenu introuvable)'}
+            </blockquote>
+            <p className="font-body text-body-md text-on-surface">
+              <span className="font-label text-label-md">Motifs :</span> {r.reasons.join(' · ') || 'Sans motif'}
+            </p>
+            <p className="font-body text-body-sm text-on-surface-variant">
+              {r.target_type === 'event' ? 'Publié' : 'Écrit'} par {r.author_name ?? 'un compte supprimé'}
+              {isSuspended(r.author_suspended_until) && <span className="text-error"> (suspendu·e jusqu'au {until(r.author_suspended_until!)})</span>} · signalé par {r.reporters.join(', ') || 'des visiteurs'} · dernier le {day(r.last_at)}
+            </p>
+            <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
+              {link && (
+                <a href={`/?event=${link}`} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 min-h-[40px] px-gutter-md rounded-full font-label text-label-md border border-outline-variant">
+                  <Eye size={16} aria-hidden /> Voir
+                </a>
+              )}
+              <SmallButton icon={Check} onClick={() => act.mutate({ path: 'reports/dismiss', init: json({ target_type: r.target_type, target_id: r.target_id }), done: r.hidden ? 'Signalements ignorés, contenu de nouveau visible' : 'Signalements ignorés' })}>
+                Ignorer{r.hidden ? ' et réafficher' : ''}
+              </SmallButton>
+              <SmallButton
+                tone="bad"
+                icon={Trash2}
+                onClick={() =>
+                  confirm(r.target_type === 'event' ? `Supprimer cet événement et tout ce qui y est attaché ?` : `Supprimer ce ${what.toLowerCase()} ?`) &&
+                  act.mutate({ path: `${DELETE_PATH[r.target_type]}/${r.target_id}`, init: { method: 'DELETE' }, done: `${what} supprimé` })
+                }
+              >
+                Supprimer
+              </SmallButton>
+              {r.author_id && <SuspendButton userId={r.author_id} name={r.author_name ?? 'ce compte'} suspendedUntil={r.author_suspended_until} />}
+            </div>
+          </li>
+        );
+      })}
     </ul>
   );
 }
@@ -379,6 +435,7 @@ function UsersTab() {
               {u.verified ? <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-success font-label text-label-sm"><BadgeCheck size={12} aria-hidden /> Vérifié</span> : null}
               {u.role === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Organisateur</span>}
               {u.role !== 'organizer' && u.account_type === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label text-label-sm">Organisateur (en attente)</span>}
+              {isSuspended(u.suspended_until) && <span className="px-gutter-sm py-0.5 rounded-full bg-error/10 text-error font-label text-label-sm">Suspendu·e jusqu'au {until(u.suspended_until!)}</span>}
             </div>
             <p className="font-body text-body-md text-on-surface">
               {u.real_name ?? '—'} · <a className="text-primary underline" href={`tel:${u.phone}`}>{u.phone}</a>
@@ -400,6 +457,7 @@ function UsersTab() {
               >
                 {u.role === 'organizer' ? 'Retirer organisateur' : 'Rendre organisateur'}
               </SmallButton>
+              <SuspendButton userId={u.id} name={u.pseudo} suspendedUntil={u.suspended_until} />
             </div>
           </li>
         ))}
@@ -490,7 +548,7 @@ function Dashboard({ email }: { email: string }) {
             <Menu>
               {row('organizers', 'Demandes à valider ou refuser', { badge: stats?.pending_organizers })}
               {row('boosts', 'Confirmer les paiements reçus', { badge: stats?.pending_boosts })}
-              {row('reports', 'Événements signalés par la communauté', { badge: stats?.reports })}
+              {row('reports', 'Événements et messages signalés', { badge: stats?.reports })}
             </Menu>
           </section>
 

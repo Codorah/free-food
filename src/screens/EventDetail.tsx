@@ -1,9 +1,10 @@
 import { useMemo, useRef, useState } from 'react';
 import { formatDistanceToNowStrict } from 'date-fns';
 import { fr } from 'date-fns/locale';
-import { ArrowLeft, BadgeCheck, CalendarDays, CircleCheck, ExternalLink, MapPin, MessageCircle, PartyPopper, Send, Share2, Star, Users, Utensils, UtensilsCrossed } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, CalendarDays, CircleCheck, ExternalLink, Flag, MapPin, MessageCircle, PartyPopper, Send, Share2, Star, Users, Utensils, UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { EventMiniMap } from '../components/AppMap';
+import { MessageSheet, ReactionChips, ReportSheet, SuspendedNotice, type SheetMessage } from '../components/CommunitySheets';
 import { Avatar, AvatarStack, CertaintyLabel, EmptyState, IconButton, PrimaryButton, Spinner, Tag, TopBar, cx } from '../components/ui';
 import { useAddComment, useEvent, useToggleGoing } from '../lib/api';
 import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, type EventDetail as Detail } from '../lib/events';
@@ -11,6 +12,7 @@ import { useLocation } from '../lib/location';
 import { NEED_ACCOUNT } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { MY_ID, displayName } from '../lib/me';
+import { useReact } from '../lib/useCommunity';
 
 /** SQLite CURRENT_TIMESTAMP is UTC without a zone marker. */
 const sqlDate = (s: string) => new Date(s.includes('T') ? s : `${s.replace(' ', 'T')}Z`);
@@ -20,10 +22,13 @@ const COORDINATION_PROMPTS = ['Qui part du même quartier que moi ?', 'On se ret
 
 function shareText(e: Detail) {
   const url = `${window.location.origin}/?event=${e.id}`;
-  return { url, text: `🍲 ${e.name}\n${formatWhen(e)} · ${e.location}\nOn y va ensemble ? 👉 ${url}` };
+  return {
+    url,
+    text: `🍲 ${e.name}\n${formatWhen(e)} · ${e.location}\nOn y va ensemble ? 👉 ${url}`,
+  };
 }
 
-export default function EventDetail({ eventId, onBack }: { eventId: number; onBack: () => void }) {
+export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId: number; onBack: () => void; onOpenRules: () => void }) {
   const { data: event, isLoading, isError } = useEvent(eventId);
   const { user, askAccount } = useAuth();
   const toggleGoing = useToggleGoing(eventId);
@@ -31,6 +36,21 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
   const loc = useLocation();
   const [comment, setComment] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const scope = useMemo(() => ({ kind: 'event' as const, eventId }), [eventId]);
+  const react = useReact(scope);
+  const [selected, setSelected] = useState<SheetMessage | null>(null);
+  const [reporting, setReporting] = useState(false);
+  const suspended = user?.suspended_until && user.suspended_until > Date.now() ? user.suspended_until : null;
+  const ensureAccount = (why: string) => {
+    if (user) return true;
+    askAccount(why);
+    return false;
+  };
+  const rulesFromSheet = () => {
+    setSelected(null);
+    setReporting(false);
+    onOpenRules();
+  };
 
   const comments = useMemo(() => [...(event?.comments ?? [])].sort((a, b) => sqlDate(a.created_at).getTime() - sqlDate(b.created_at).getTime()), [event?.comments]);
 
@@ -48,7 +68,16 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
       <div className="min-h-full flex flex-col">
         <TopBar left={<IconButton label="Retour" icon={ArrowLeft} onClick={onBack} />} title="Détails" />
         <div className="p-page-margin">
-          <EmptyState icon={UtensilsCrossed} title="Événement introuvable" text="Il a peut-être été supprimé, ou le lien est incorrect." action={<PrimaryButton className="w-auto min-h-[44px]" onClick={onBack}>Retour aux événements</PrimaryButton>} />
+          <EmptyState
+            icon={UtensilsCrossed}
+            title="Événement introuvable"
+            text="Il a peut-être été supprimé, ou le lien est incorrect."
+            action={
+              <PrimaryButton className="w-auto min-h-[44px]" onClick={onBack}>
+                Retour aux événements
+              </PrimaryButton>
+            }
+          />
         </div>
       </div>
     );
@@ -93,7 +122,7 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
     if (!user) return askAccount('Crée ton compte pour commenter.');
     addComment.mutate(content, {
       onSuccess: () => setComment(''),
-      onError: (err) => err.message !== NEED_ACCOUNT && toast.error("Le message n'est pas parti, réessaie."),
+      onError: (err) => err.message !== NEED_ACCOUNT && toast.error(/suspendu/.test(err.message) ? err.message : "Le message n'est pas parti, réessaie."),
     });
   };
 
@@ -246,7 +275,13 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
                 const mine = c.user_email === MY_ID;
                 const host = c.user_email === event.reporter_email;
                 return (
-                  <li key={c.id} className={cx('rounded-xl p-gutter-md border flex items-start gap-gutter-md', mine ? 'bg-surface-container-low border-surface-container-high' : 'bg-surface-container-lowest border-surface-container')}>
+                  <li
+                    key={c.id}
+                    className={cx(
+                      'rounded-xl p-gutter-md border flex items-start gap-gutter-md',
+                      mine ? 'bg-surface-container-low border-surface-container-high' : 'bg-surface-container-lowest border-surface-container',
+                    )}
+                  >
                     <Avatar userId={c.user_email} name={c.user_name} size={36} />
                     <div className="flex flex-col gap-gutter-xs min-w-0">
                       <div className="flex flex-wrap items-baseline gap-x-gutter-sm">
@@ -256,37 +291,73 @@ export default function EventDetail({ eventId, onBack }: { eventId: number; onBa
                         </span>
                         <span className="font-body text-body-sm text-on-surface-variant">{ago(c.created_at)}</span>
                       </div>
-                      <p className="font-body text-body-md text-on-surface-variant break-words">{c.content}</p>
+                      <button
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-label={`${mine ? 'Ton message' : `Message de ${displayName(c.user_email, c.user_name)}`} : ${c.content}. Réagir, signaler${mine || isHost ? ' ou supprimer' : ''}`}
+                        onClick={() =>
+                          setSelected({
+                            id: c.id,
+                            author: displayName(c.user_email, c.user_name),
+                            content: c.content,
+                            mine,
+                            reactions: c.reactions ?? [],
+                          })
+                        }
+                        className="-mx-1 px-1 rounded-md text-left font-body text-body-md text-on-surface-variant break-words whitespace-pre-wrap hover:bg-surface-container-low"
+                      >
+                        {c.content}
+                      </button>
+                      <ReactionChips reactions={c.reactions ?? []} onToggle={(emoji) => ensureAccount('Crée ton compte pour réagir aux messages.') && react.mutate({ id: c.id, emoji })} />
                     </div>
                   </li>
                 );
               })}
             </ul>
           )}
-          <form onSubmit={send} className="flex items-center gap-gutter-sm">
-            <label className="flex-1">
-              <span className="sr-only">Ton message</span>
-              <input
-                ref={inputRef}
-                type="text"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                maxLength={500}
-                placeholder={isHost ? 'Donne des nouvelles aux invités…' : 'Pose une question ou dis bonjour…'}
-                className="w-full min-h-[48px] px-gutter-lg rounded-full bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md"
-              />
-            </label>
-            <button
-              type="submit"
-              aria-label="Envoyer"
-              disabled={!comment.trim() || addComment.isPending}
-              className="w-12 h-12 rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0 disabled:opacity-50 active:scale-95 transition duration-120"
-            >
-              <Send size={19} aria-hidden />
-            </button>
-          </form>
+          {comments.length > 0 && <p className="font-body text-body-sm text-on-surface-variant -mt-gutter-xs">Touche un message pour réagir ou le signaler.</p>}
+          {suspended ? (
+            <SuspendedNotice until={suspended} onOpenRules={onOpenRules} />
+          ) : (
+            <form onSubmit={send} className="flex items-center gap-gutter-sm">
+              <label className="flex-1">
+                <span className="sr-only">Ton message</span>
+                <input
+                  ref={inputRef}
+                  type="text"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                  maxLength={500}
+                  placeholder={isHost ? 'Donne des nouvelles aux invités…' : 'Pose une question ou dis bonjour…'}
+                  className="w-full min-h-[48px] px-gutter-lg rounded-full bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md"
+                />
+              </label>
+              <button
+                type="submit"
+                aria-label="Envoyer"
+                disabled={!comment.trim() || addComment.isPending}
+                className="w-12 h-12 rounded-full bg-primary text-on-primary inline-flex items-center justify-center shrink-0 disabled:opacity-50 active:scale-95 transition duration-120"
+              >
+                <Send size={19} aria-hidden />
+              </button>
+            </form>
+          )}
         </section>
+
+        {!isHost && (
+          <button
+            type="button"
+            onClick={() => ensureAccount('Crée ton compte pour signaler un événement.') && setReporting(true)}
+            aria-haspopup="dialog"
+            className="self-center inline-flex items-center gap-gutter-sm min-h-[44px] px-gutter-md rounded-full font-label text-label-md text-on-surface-variant hover:bg-surface-container-low"
+          >
+            <Flag size={16} aria-hidden /> Signaler cet événement
+          </button>
+        )}
       </div>
+
+      {selected && <MessageSheet scope={scope} message={selected} canDelete={selected.mine || isHost} ensureAccount={ensureAccount} onClose={() => setSelected(null)} onOpenRules={rulesFromSheet} />}
+      {reporting && <ReportSheet type="event" id={event.id} title="Signaler cet événement" onClose={() => setReporting(false)} onOpenRules={rulesFromSheet} />}
     </div>
   );
 }

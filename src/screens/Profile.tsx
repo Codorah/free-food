@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck, Briefcase, CalendarCheck, Clock, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Plus, Radar, ShieldAlert, UserPlus, X } from 'lucide-react';
+import { BadgeCheck, Briefcase, CalendarCheck, Clock, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Plus, Radar, ScrollText, ShieldAlert, UserPlus, X } from 'lucide-react';
 import toast from 'react-hot-toast';
+import { SuspendedNotice } from '../components/CommunitySheets';
 import { Avatar, Menu, MenuRow, PrimaryButton } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -75,6 +76,7 @@ export default function Profile({
   onOpenOrganizer,
   onOpenEvent,
   onCreate,
+  onOpenRules,
 }: {
   onOpenHosting: () => void;
   onOpenGoing: () => void;
@@ -84,6 +86,7 @@ export default function Profile({
   onOpenOrganizer: () => void;
   onOpenEvent: (id: number) => void;
   onCreate: () => void;
+  onOpenRules: () => void;
 }) {
   const { data: events } = useEvents();
   const { user, logout } = useAuth();
@@ -234,11 +237,14 @@ export default function Profile({
           </section>
         )}
 
+        {user?.suspended_until && user.suspended_until > Date.now() && <SuspendedNotice until={user.suspended_until} onOpenRules={onOpenRules} />}
+
         <Menu>
           {user && !isOrganizer && <MenuRow icon={Briefcase} label="Devenir organisateur" hint="Badge vérifié, statistiques, promotion" onClick={onOpenOrganizer} />}
           {user && !user.verified && <MenuRow icon={BadgeCheck} label="Vérifier mon identité" hint="Pièce d'identité + selfie" onClick={soon} />}
           {user && <MenuRow icon={CalendarCheck} label="Mes événements partagés" value={String(stats.shared)} onClick={onOpenHosting} />}
           <MenuRow icon={MessagesSquare} label="Discussion de la communauté" onClick={onOpenChat} />
+          <MenuRow icon={ScrollText} label="Règles de la communauté" hint="Respect, vrais repas, jamais d'argent" onClick={onOpenRules} />
           <MenuRow icon={Radar} label="Rayon d'alerte" value="5 km" onClick={soon} />
           <MenuRow icon={Languages} label="Langue" value="Français" onClick={soon} />
           {user && <MenuRow icon={LogOut} label="Se déconnecter" tone="danger" onClick={() => void logout().catch(() => toast.error('Déconnexion impossible, réessaie.'))} />}

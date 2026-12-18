@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import type { Reaction } from './community';
 
 export interface ChatMessage {
   id: number;
@@ -6,6 +7,7 @@ export interface ChatMessage {
   user_name: string | null;
   content: string;
   created_at: string;
+  reactions?: Reaction[];
 }
 
 const SEEN_KEY = 'midounu:chat-seen';

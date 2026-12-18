@@ -5,6 +5,7 @@ import './async-errors.js';
 import { createAuth } from './auth.js';
 import { type AdminConfig, createAdminRouter, createOrganizerRouter } from './dashboards.js';
 import type { Db } from './db.js';
+import { registerCommunity, reportTarget, withReactions } from './community.js';
 import { defaultPhotos, type PhotoStore } from './photos.js';
 import { ensureSchema } from './schema.js';
 
@@ -72,7 +73,7 @@ export async function registerApi(
     next();
   };
 
-  app.post('/api/upload', auth.requireUser, writeLimit, (req, res) => {
+  app.post('/api/upload', auth.requireUser, auth.requireActive, writeLimit, (req, res) => {
     upload(req, res, (err: unknown) => {
       if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Photo trop lourde (8 Mo maximum).' });
       if (err) return res.status(400).json({ error: 'Envoi de la photo impossible.' });
@@ -119,12 +120,15 @@ export async function registerApi(
     const [, participants, comments] = await Promise.all([
       db.run('UPDATE events SET view_count = view_count + 1 WHERE id = ?', id),
       db.all('SELECT p.user_email, u.pseudo AS user_name FROM participants p LEFT JOIN users u ON u.id = p.user_email WHERE p.event_id = ?', id),
-      db.all('SELECT c.*, u.pseudo AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_email WHERE c.event_id = ? ORDER BY c.created_at DESC, c.id DESC', id),
+      db.all<{ id: number }>(
+        'SELECT c.*, u.pseudo AS user_name FROM comments c LEFT JOIN users u ON u.id = c.user_email WHERE c.event_id = ? AND c.hidden = 0 ORDER BY c.created_at DESC, c.id DESC',
+        id,
+      ),
     ]);
-    res.json({ ...event, participants, comments });
+    res.json({ ...event, participants, comments: await withReactions(db, 'comment', comments, req.userId) });
   });
 
-  app.post('/api/events', auth.requireUser, writeLimit, async (req, res) => {
+  app.post('/api/events', auth.requireUser, auth.requireActive, writeLimit, async (req, res) => {
     const check = validateEvent(req.body, photos.isOurs);
     if ('error' in check) return res.status(400).json({ error: check.error });
     const { name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url } = check.value;
@@ -154,32 +158,36 @@ export async function registerApi(
     res.json({ success: true });
   });
 
-  app.post('/api/events/:id/comments', auth.requireUser, writeLimit, needEvent, async (req, res) => {
+  app.post('/api/events/:id/comments', auth.requireUser, auth.requireActive, writeLimit, needEvent, async (req, res) => {
     const content = cleanText(req.body?.content, 500);
     if ('error' in content) return res.status(400).json({ error: content.error });
     await db.run('INSERT INTO comments (event_id, user_email, content) VALUES (?, ?, ?)', Number(req.params.id), req.userId, content.value);
     res.json({ success: true });
   });
 
+  // Older app versions report events here; a second report from the same person is simply a no-op.
   app.post('/api/events/:id/report', auth.requireUser, writeLimit, needEvent, async (req, res) => {
-    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 300) : null;
-    await db.run('INSERT INTO reports (event_id, user_email, reason) VALUES (?, ?, ?)', Number(req.params.id), req.userId, reason || null);
+    const result = await reportTarget(db, 'event', Number(req.params.id), req.userId!, req.body?.reason);
+    if ('error' in result && result.status !== 409) return res.status(result.status).json({ error: result.error });
     res.json({ success: true });
   });
 
-  app.get('/api/chat', async (_req, res) => {
-    const messages = await db.all(
-      'SELECT * FROM (SELECT m.*, u.pseudo AS user_name FROM chat_messages m LEFT JOIN users u ON u.id = m.user_email ORDER BY m.id DESC LIMIT 100) AS latest ORDER BY id ASC',
+  app.get('/api/chat', async (req, res) => {
+    const messages = await db.all<{ id: number }>(
+      'SELECT * FROM (SELECT m.*, u.pseudo AS user_name FROM chat_messages m LEFT JOIN users u ON u.id = m.user_email WHERE m.hidden = 0 ORDER BY m.id DESC LIMIT 100) AS latest ORDER BY id ASC',
     );
-    res.json(messages);
+    res.json(await withReactions(db, 'chat', messages, req.userId));
   });
 
-  app.post('/api/chat', auth.requireUser, writeLimit, async (req, res) => {
+  app.post('/api/chat', auth.requireUser, auth.requireActive, writeLimit, async (req, res) => {
     const content = cleanText(req.body?.content, 500);
     if ('error' in content) return res.status(400).json({ error: content.error });
     await db.run('INSERT INTO chat_messages (user_email, content) VALUES (?, ?)', req.userId, content.value);
     res.json({ success: true });
   });
+
+  // Report, react, delete my own messages.
+  registerCommunity(app, { db, requireUser: auth.requireUser, requireActive: auth.requireActive, writeLimit });
 
   // Undefined API routes must not fall through to the SPA's index.html.
   app.all('/api/*', (_req, res) => {

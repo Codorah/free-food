@@ -41,14 +41,7 @@ function PasswordInput({ value, onChange, autoComplete }: { value: string; onCha
   const [shown, setShown] = useState(false);
   return (
     <span className="relative flex items-center">
-      <input
-        type={shown ? 'text' : 'password'}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        autoComplete={autoComplete}
-        required
-        className={cx(inputCls, 'pr-14')}
-      />
+      <input type={shown ? 'text' : 'password'} value={value} onChange={(e) => onChange(e.target.value)} autoComplete={autoComplete} required className={cx(inputCls, 'pr-14')} />
       <button
         type="button"
         onClick={() => setShown((s) => !s)}
@@ -89,11 +82,13 @@ export default function AuthScreen({
   reason,
   onModeChange,
   onClose,
+  onOpenRules,
 }: {
   mode: Mode;
   reason?: string | null;
   onModeChange: (m: Mode) => void;
   onClose: () => void;
+  onOpenRules: () => void;
 }) {
   const { signup, login } = useAuth();
   const [phone, setPhone] = useState('');
@@ -105,6 +100,7 @@ export default function AuthScreen({
   const [accountType, setAccountType] = useState<'user' | 'organizer'>('user');
   const [orgName, setOrgName] = useState('');
   const [orgKind, setOrgKind] = useState(ORG_KINDS[0]);
+  const [acceptRules, setAcceptRules] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const isSignup = mode === 'signup';
@@ -115,10 +111,21 @@ export default function AuthScreen({
     const fullPhone = toE164(country, phone);
     if (!fullPhone) return setError(`Numéro invalide pour ${country.name} : ${country.digits.join(' ou ')} chiffres après +${country.dial}.`);
     if (isSignup && password.length < 8) return setError('Le mot de passe doit faire au moins 8 caractères.');
+    if (isSignup && !acceptRules) return setError('Coche « J’accepte les règles de la communauté » pour créer ton compte.');
     setBusy(true);
     try {
       if (isSignup)
-        await signup({ phone: fullPhone, password, pseudo, firstName, lastName, accountType, orgName: accountType === 'organizer' ? orgName : undefined, orgKind: accountType === 'organizer' ? orgKind : undefined });
+        await signup({
+          phone: fullPhone,
+          password,
+          pseudo,
+          firstName,
+          lastName,
+          accountType,
+          acceptRules,
+          orgName: accountType === 'organizer' ? orgName : undefined,
+          orgKind: accountType === 'organizer' ? orgKind : undefined,
+        });
       else await login(fullPhone, password);
       // Usually the page reloads (see AuthProvider). Re-login after an expired session doesn't: just close.
       onClose();
@@ -150,12 +157,7 @@ export default function AuthScreen({
     >
       <div className="min-h-full flex flex-col gap-gutter-lg px-page-margin py-gutter-lg">
         <header className="flex items-center gap-gutter-sm min-h-[44px]">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Fermer"
-            className="w-11 h-11 -ml-gutter-sm rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-low"
-          >
+          <button type="button" onClick={onClose} aria-label="Fermer" className="w-11 h-11 -ml-gutter-sm rounded-full flex items-center justify-center text-on-surface hover:bg-surface-container-low">
             <ArrowLeft size={22} aria-hidden />
           </button>
           <div className="w-8 h-8 rounded-md bg-primary flex items-center justify-center text-on-primary">
@@ -212,7 +214,15 @@ export default function AuthScreen({
               {accountType === 'organizer' && (
                 <Group title="Ton organisation" icon={Briefcase} note="Ton compte organisateur sera validé par l'équipe. En attendant, tu peux déjà publier.">
                   <Field label="Nom de ton organisation">
-                    <input value={orgName} onChange={(e) => setOrgName(e.target.value)} maxLength={80} required autoComplete="organization" placeholder="Ex. CUBE Lomé, Mariages Afi & Koffi" className={inputCls} />
+                    <input
+                      value={orgName}
+                      onChange={(e) => setOrgName(e.target.value)}
+                      maxLength={80}
+                      required
+                      autoComplete="organization"
+                      placeholder="Ex. CUBE Lomé, Mariages Afi & Koffi"
+                      className={inputCls}
+                    />
                   </Field>
                   <Field label="Tu organises surtout">
                     <select value={orgKind} onChange={(e) => setOrgKind(e.target.value)} className={inputCls}>
@@ -227,6 +237,22 @@ export default function AuthScreen({
               <Field label="Mot de passe" hint="8 caractères minimum">
                 <PasswordInput value={password} onChange={setPassword} autoComplete="new-password" />
               </Field>
+
+              <div className="flex flex-col gap-gutter-xs p-gutter-lg rounded-xl bg-surface-container-lowest border border-surface-container">
+                <label className="flex items-start gap-gutter-md min-h-[44px] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    required
+                    checked={acceptRules}
+                    onChange={(e) => setAcceptRules(e.target.checked)}
+                    className="mt-0.5 w-6 h-6 shrink-0 accent-[var(--color-primary)] cursor-pointer"
+                  />
+                  <span className="font-body text-body-md text-on-surface">J'accepte les règles de la communauté : respect, vrais repas, jamais de demande d'argent.</span>
+                </label>
+                <button type="button" onClick={onOpenRules} className="self-start ml-9 min-h-[44px] font-label text-label-md text-primary underline underline-offset-2">
+                  Lire les règles
+                </button>
+              </div>
             </>
           ) : (
             <>
@@ -255,11 +281,7 @@ export default function AuthScreen({
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => toast('Bientôt disponible : la réinitialisation par SMS arrive.')}
-                className="min-h-[44px] px-gutter-md font-label text-label-lg text-primary"
-              >
+              <button type="button" onClick={() => toast('Bientôt disponible : la réinitialisation par SMS arrive.')} className="min-h-[44px] px-gutter-md font-label text-label-lg text-primary">
                 Mot de passe oublié ?
               </button>
               <button type="button" onClick={() => switchTo('signup')} className="min-h-[44px] px-gutter-md font-label text-label-lg text-on-surface">

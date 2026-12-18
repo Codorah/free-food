@@ -84,6 +84,15 @@ const SQLITE_SCHEMA = `
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     decided_at DATETIME
   );
+  CREATE TABLE IF NOT EXISTS reactions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    target_type TEXT NOT NULL,
+    target_id INTEGER NOT NULL,
+    user_id TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (target_type, target_id, user_id)
+  );
   CREATE TABLE IF NOT EXISTS admin_sessions (
     token_hash TEXT PRIMARY KEY,
     expires_at INTEGER NOT NULL
@@ -98,6 +107,12 @@ const LATER_COLUMNS: [table: string, column: string, definition: string][] = [
   ['events', 'view_count', 'INTEGER NOT NULL DEFAULT 0'],
   ['users', 'first_name', 'TEXT'],
   ['users', 'last_name', 'TEXT'],
+  ['users', 'rules_accepted_at', 'INTEGER'],
+  ['users', 'suspended_until', 'INTEGER'],
+  ['reports', 'target_type', "TEXT NOT NULL DEFAULT 'event'"],
+  ['reports', 'target_id', 'INTEGER'],
+  ['comments', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
+  ['chat_messages', 'hidden', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 export async function ensureSchema(db: Db): Promise<void> {
@@ -115,4 +130,5 @@ export async function ensureSchema(db: Db): Promise<void> {
     const cols = await db.all<{ name: string }>(`PRAGMA table_info(${table})`);
     if (!cols.some((c) => c.name === column)) await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
+  await db.exec('CREATE INDEX IF NOT EXISTS reports_target_idx ON reports (target_type, target_id)');
 }

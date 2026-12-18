@@ -17,6 +17,10 @@ export interface PublicUser {
   account_type?: 'user' | 'organizer';
   /** Organizer validated by the admin (badge, boosts). */
   organizer?: boolean;
+  /** Accepted the community rules (at sign-up, or later). */
+  rules_accepted?: boolean;
+  /** Set while suspended by the moderation team (ms timestamp). */
+  suspended_until?: number | null;
 }
 
 export interface SignupInput {
@@ -26,6 +30,8 @@ export interface SignupInput {
   firstName: string;
   lastName: string;
   accountType: 'user' | 'organizer';
+  /** Ticked « J'accepte les règles de la communauté ». */
+  acceptRules: boolean;
   orgName?: string;
   orgKind?: string;
 }
@@ -119,11 +125,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       prompt,
       askAccount,
       closePrompt,
-      signup: async ({ phone, password, pseudo, firstName, lastName, accountType, orgName, orgKind }) => {
+      signup: async ({ phone, password, pseudo, firstName, lastName, accountType, acceptRules, orgName, orgKind }) => {
         writeCache(
           await request<PublicUser>(
             '/api/auth/signup',
-            post({ phone, password, pseudo, first_name: firstName, last_name: lastName, account_type: accountType, org_name: orgName, org_kind: orgKind }),
+            post({ phone, password, pseudo, first_name: firstName, last_name: lastName, account_type: accountType, accept_rules: acceptRules, org_name: orgName, org_kind: orgKind }),
           ),
         );
         restart();

@@ -78,13 +78,13 @@ test('admin: reports listed and dismissed; event deleted with everything attache
   await send('POST', `/api/events/${id}/comments`, { content: 'hello' }, alice);
   await send('POST', `/api/events/${id}/report`, { reason: 'Faux événement' }, alice);
   const reports = await (await send('GET', '/api/admin/reports', undefined, admin)).json();
-  const r = reports.find((x: { event_id: number }) => x.event_id === id);
-  assert.equal(r.reason, 'Faux événement');
-  assert.equal(r.event_name, 'À supprimer');
+  const r = reports.find((x: { target_type: string; target_id: number }) => x.target_type === 'event' && x.target_id === id);
+  assert.deepEqual(r.reasons, ['Faux événement']);
+  assert.equal(r.content, 'À supprimer');
   assert.equal((await send('DELETE', `/api/admin/events/${id}`, undefined, admin)).status, 200);
   assert.equal((await send('GET', `/api/events/${id}`)).status, 404);
   const after = await (await send('GET', '/api/admin/reports', undefined, admin)).json();
-  assert.equal(after.some((x: { event_id: number }) => x.event_id === id), false);
+  assert.equal(after.some((x: { target_type: string; target_id: number }) => x.target_type === 'event' && x.target_id === id), false);
 });
 
 test('admin: put an event « à la une » for N days', async () => {

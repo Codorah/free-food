@@ -35,6 +35,8 @@ export interface SignupInput {
   /** As on the ID card, for identity checks later. Null for accounts made with a single « nom réel ». */
   firstName: string | null;
   lastName: string | null;
+  /** Ticked « J'accepte les règles de la communauté ». */
+  rulesAccepted: boolean;
   /** What they come for: finding meals ('user') or organizing events ('organizer', validated later by the admin). */
   accountType: 'user' | 'organizer';
   organization: { org_name: string; kind: string } | null;
@@ -90,7 +92,7 @@ export function validateSignup(body: unknown): { ok: true; value: SignupInput } 
     if (org.length < 2 || org.length > 80) return { ok: false, error: "Le nom de ton organisation est obligatoire (80 caractères maximum)." };
     organization = { org_name: org, kind: typeof b.org_kind === 'string' ? b.org_kind.trim().slice(0, 40) : '' };
   }
-  return { ok: true, value: { phone, password, pseudo, realName, firstName, lastName, accountType, organization } };
+  return { ok: true, value: { phone, password, pseudo, realName, firstName, lastName, rulesAccepted: b.accept_rules === true, accountType, organization } };
 }
 
 /* ---------- Passwords ---------- */
@@ -128,6 +130,9 @@ export interface PublicUser {
   first_name: string | null;
   last_name: string | null;
   verified: boolean;
+  rules_accepted: boolean;
+  /** Until when (ms) the account can't post, after breaking the rules. Null when free. */
+  suspended_until: number | null;
   account_type: 'user' | 'organizer';
   /** Validated organizer (badge, boosts). */
   organizer: boolean;
@@ -142,6 +147,8 @@ interface UserRow {
   first_name?: string | null;
   last_name?: string | null;
   verified: number;
+  rules_accepted_at?: number | null;
+  suspended_until?: number | null;
   account_type?: string;
   role?: string;
 }
@@ -166,6 +173,8 @@ const toPublic = (u: UserRow): PublicUser => ({
   first_name: u.first_name ?? null,
   last_name: u.last_name ?? null,
   verified: Boolean(u.verified),
+  rules_accepted: u.rules_accepted_at != null,
+  suspended_until: u.suspended_until && Number(u.suspended_until) > Date.now() ? Number(u.suspended_until) : null,
   account_type: u.account_type === 'organizer' ? 'organizer' : 'user',
   organizer: u.role === 'organizer',
 });
@@ -234,7 +243,7 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
     if (recent(ipKey, SIGNUP_WINDOW_MS, now).length >= MAX_SIGNUPS_PER_IP) return res.status(429).json({ error: TOO_MANY });
     const check = validateSignup(req.body);
     if ('error' in check) return res.status(400).json({ error: check.error });
-    const { phone, password, pseudo, realName, firstName, lastName, accountType } = check.value;
+    const { phone, password, pseudo, realName, firstName, lastName, rulesAccepted, accountType } = check.value;
     if (await byPhone(phone)) return res.status(409).json({ error: 'Ce numéro a déjà un compte.' });
     hit(ipKey, SIGNUP_WINDOW_MS, now);
     // Always a fresh id chosen by the server: an id sent by a client could be someone else's.
@@ -244,8 +253,8 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
     try {
       await db.tx(async (t) => {
         await t.run(
-          'INSERT INTO users (id, phone, password_hash, pseudo, real_name, first_name, last_name, account_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-          id, phone, hash, pseudo, realName, firstName, lastName, accountType,
+          'INSERT INTO users (id, phone, password_hash, pseudo, real_name, first_name, last_name, rules_accepted_at, account_type) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          id, phone, hash, pseudo, realName, firstName, lastName, rulesAccepted ? Date.now() : null, accountType,
         );
         await hooks.onSignup?.(id, check.value, t);
       });
@@ -317,5 +326,16 @@ export function createAuth(db: Db, hooks: { onSignup?: (userId: string, input: S
     res.json(toPublic((await byId(user.id))!));
   });
 
-  return { router, session, requireUser };
+  /** For posting: a suspended account can still read, not write. Use after requireUser. */
+  const requireActive: express.RequestHandler = async (req, res, next) => {
+    const row = await db.get<{ suspended_until: number | null }>('SELECT suspended_until FROM users WHERE id = ?', req.userId);
+    const until = Number(row?.suspended_until ?? 0);
+    if (until > Date.now()) {
+      const day = new Date(until).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+      return res.status(403).json({ error: `Ton compte est suspendu jusqu'au ${day} : une règle de la communauté n'a pas été respectée.` });
+    }
+    next();
+  };
+
+  return { router, session, requireUser, requireActive };
 }
