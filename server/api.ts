@@ -6,7 +6,10 @@ import { createAuth } from './auth.js';
 import { type AdminConfig, createAdminRouter, createOrganizerRouter } from './dashboards.js';
 import type { Db } from './db.js';
 import { registerCommunity, reportTarget, withReactions } from './community.js';
-import { defaultPhotos, type PhotoStore } from './photos.js';
+import { defaultPhotos, imageExtension, type PhotoStore } from './photos.js';
+import { registerIdentity } from './identity.js';
+
+export { imageExtension };
 import { ensureSchema } from './schema.js';
 
 /**
@@ -188,6 +191,8 @@ export async function registerApi(
 
   // Report, react, delete my own messages.
   registerCommunity(app, { db, requireUser: auth.requireUser, requireActive: auth.requireActive, writeLimit });
+  // « Vérifier mon identité »: ID photo + selfie, checked by the admin.
+  registerIdentity(app, { db, requireUser: auth.requireUser, writeLimit });
 
   // Undefined API routes must not fall through to the SPA's index.html.
   app.all('/api/*', (_req, res) => {
@@ -209,13 +214,6 @@ export async function registerApi(
 
 const MAX_UPLOAD = 8 * 1024 * 1024;
 
-/** The real type of an uploaded image, from its first bytes (never from its name or declared type). */
-export function imageExtension(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
-  if (buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
-  if (buf.length >= 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
-  if (buf.length >= 12 && buf.toString('latin1', 0, 4) === 'RIFF' && buf.toString('latin1', 8, 12) === 'WEBP') return 'webp';
-  return null;
-}
 
 function cleanText(raw: unknown, max: number): { value: string } | { error: string } {
   const value = typeof raw === 'string' ? raw.trim() : '';

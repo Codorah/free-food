@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   Flag,
+  IdCard,
   LayoutDashboard,
   LogOut,
   Megaphone,
@@ -25,6 +26,7 @@ import toast, { Toaster } from 'react-hot-toast';
 import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../components/ui';
 import { request } from '../lib/api';
 import { useSubPages } from '../lib/subPages';
+import { REFUSE_REASONS, docLabel } from '../lib/identity';
 
 /* ---------- API ---------- */
 
@@ -44,6 +46,7 @@ interface Stats {
   reports: number;
   pending_boosts: number;
   revenue: number;
+  pending_identity: number;
 }
 interface AdminUser {
   id: string;
@@ -86,6 +89,17 @@ interface Report {
   author_name: string | null;
   author_suspended_until: number | null;
   hidden: boolean;
+}
+interface IdentityRequest {
+  id: number;
+  user_id: string;
+  doc_type: string;
+  created_at: string;
+  pseudo: string;
+  first_name: string | null;
+  last_name: string | null;
+  real_name: string | null;
+  phone: string;
 }
 interface OrgRequest {
   id: number;
@@ -184,6 +198,7 @@ function Overview({ go }: { go: (t: TabId) => void }) {
     { label: 'Revenus validés', value: fcfa(data.revenue), tab: 'boosts' },
     { label: 'Événements', value: data.events, hint: `${data.upcoming_events} à venir · ${data.featured_events} à la une`, tab: 'events' },
     { label: 'Signalements', value: data.reports, tab: 'reports', alert: data.reports > 0 },
+    { label: 'Identités à vérifier', value: data.pending_identity, tab: 'identity', alert: data.pending_identity > 0 },
     { label: '« J\u2019y vais »', value: data.participants },
     { label: 'Commentaires', value: data.comments },
     { label: 'Messages communauté', value: data.chat_messages },
@@ -242,6 +257,70 @@ function Organizers() {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** ID photo + selfie side by side; the photos are erased as soon as one decides. */
+function Identities() {
+  const { data, error } = useAdmin<IdentityRequest[]>('identity');
+  const act = useAction();
+  const [reasons, setReasons] = useState<Record<number, string>>({});
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return <Empty text="Aucune pièce à vérifier pour le moment." />;
+  return (
+    <div className="flex flex-col gap-gutter-md">
+      <p className="font-body text-body-sm text-on-surface-variant">
+        Vérifie que le nom sur la pièce correspond au compte, que la pièce est lisible et que le selfie est la même personne. Les photos sont effacées dès ta décision.
+      </p>
+      <ul className="flex flex-col gap-gutter-md">
+        {data.map((r) => {
+          const name = [r.first_name, r.last_name].filter(Boolean).join(' ') || r.real_name || '—';
+          const reason = reasons[r.id] ?? REFUSE_REASONS[0];
+          return (
+            <li key={r.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-md')}>
+              <div className="flex flex-col gap-gutter-xs">
+                <h2 className="font-title text-title-lg text-on-surface">{name}</h2>
+                <p className="font-body text-body-md text-on-surface-variant">
+                  {r.pseudo} · <a className="text-primary underline" href={`tel:${r.phone}`}>{r.phone}</a> · {docLabel(r.doc_type)} · envoyé le {day(r.created_at)}
+                </p>
+              </div>
+              <div className="grid grid-cols-2 gap-gutter-sm">
+                {(['document', 'selfie'] as const).map((w) => (
+                  <a key={w} href={`/api/admin/identity/${r.id}/${w}`} target="_blank" rel="noreferrer" className="flex flex-col gap-1">
+                    <img src={`/api/admin/identity/${r.id}/${w}`} alt={w === 'document' ? `Pièce de ${name}` : `Selfie de ${name}`} className="w-full aspect-[4/3] object-contain rounded-lg bg-surface-container border border-surface-container" />
+                    <span className="font-label text-label-sm text-on-surface-variant text-center">{w === 'document' ? 'Pièce (ouvrir en grand)' : 'Selfie (ouvrir en grand)'}</span>
+                  </a>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-gutter-sm">
+                <SmallButton tone="good" icon={BadgeCheck} onClick={() => act.mutate({ path: `identity/${r.id}/approve`, init: json({}), done: `${name} est vérifié·e` })}>
+                  Valider l'identité
+                </SmallButton>
+              </div>
+              <div className="flex flex-col gap-gutter-xs">
+                <label className="flex flex-col gap-1 font-label text-label-md text-on-surface">
+                  Motif si tu refuses
+                  <select
+                    value={reason}
+                    onChange={(e) => setReasons((m) => ({ ...m, [r.id]: e.target.value }))}
+                    className="min-h-[44px] px-gutter-md rounded-lg bg-surface-container-lowest border border-outline-variant font-body text-body-md"
+                  >
+                    {REFUSE_REASONS.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <div>
+                  <SmallButton tone="bad" icon={X} onClick={() => act.mutate({ path: `identity/${r.id}/refuse`, init: json({ reason }), done: 'Demande refusée' })}>
+                    Refuser
+                  </SmallButton>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
   );
 }
 
@@ -478,10 +557,11 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
 
 /* ---------- Shell ---------- */
 
-type TabId = 'overview' | 'organizers' | 'boosts' | 'reports' | 'events' | 'users';
+type TabId = 'overview' | 'identity' | 'organizers' | 'boosts' | 'reports' | 'events' | 'users';
 
 const SECTIONS: Record<TabId, { label: string; icon: LucideIcon }> = {
   overview: { label: 'Statistiques', icon: LayoutDashboard },
+  identity: { label: 'Identités', icon: IdCard },
   organizers: { label: 'Organisateurs', icon: Briefcase },
   boosts: { label: 'Promotions et paiements', icon: Megaphone },
   reports: { label: 'Signalements', icon: Flag },
@@ -509,6 +589,7 @@ function Dashboard({ email }: { email: string }) {
           <main className="px-page-margin pt-gutter-md pb-gutter-xl flex flex-col gap-gutter-lg">
             <h1 className="sr-only">{current.label}</h1>
             {page === 'overview' && <Overview go={go} />}
+            {page === 'identity' && <Identities />}
             {page === 'organizers' && <Organizers />}
             {page === 'boosts' && <Boosts />}
             {page === 'reports' && <Reports />}
@@ -546,6 +627,7 @@ function Dashboard({ email }: { email: string }) {
           <section aria-labelledby="todo" className="flex flex-col gap-gutter-sm">
             <h2 id="todo" className="font-label text-label-lg text-on-surface-variant uppercase tracking-wide">À traiter</h2>
             <Menu>
+              {row('identity', 'Pièces et selfies à vérifier', { badge: stats?.pending_identity })}
               {row('organizers', 'Demandes à valider ou refuser', { badge: stats?.pending_organizers })}
               {row('boosts', 'Confirmer les paiements reçus', { badge: stats?.pending_boosts })}
               {row('reports', 'Événements et messages signalés', { badge: stats?.reports })}

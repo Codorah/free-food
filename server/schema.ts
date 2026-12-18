@@ -93,6 +93,19 @@ const SQLITE_SCHEMA = `
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (target_type, target_id, user_id)
   );
+  CREATE TABLE IF NOT EXISTS identity_checks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    doc_type TEXT NOT NULL,
+    document BLOB,
+    document_mime TEXT,
+    selfie BLOB,
+    selfie_mime TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    reason TEXT,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    decided_at INTEGER
+  );
   CREATE TABLE IF NOT EXISTS admin_sessions (
     token_hash TEXT PRIMARY KEY,
     expires_at INTEGER NOT NULL

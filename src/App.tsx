@@ -11,6 +11,7 @@ import CreateEvent from './screens/CreateEvent';
 import EventDetail from './screens/EventDetail';
 import InstallBanner from './components/InstallBanner';
 import FiltersSheet from './screens/FiltersSheet';
+import IdentityScreen from './screens/IdentityScreen';
 import HomeFeed from './screens/HomeFeed';
 import MapScreen from './screens/MapScreen';
 import Onboarding from './screens/Onboarding';
@@ -20,7 +21,7 @@ import RulesScreen from './screens/RulesScreen';
 import { stepsToLeave, useSubPages } from './lib/subPages';
 
 /** Screens shown on top of a tab. Mirrored in browser history so the phone's back button closes them. */
-type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' } | { kind: 'organizer' };
+type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' } | { kind: 'organizer' } | { kind: 'identity' };
 
 const ONBOARDED_KEY = 'midounu:onboarded';
 
@@ -147,6 +148,7 @@ export default function App() {
                     onOpenEvent={openEvent}
                     onCreate={() => goTab('create')}
                     onOpenRules={openRules}
+                    onOpenIdentity={() => open({ kind: 'identity' })}
                     onSignup={() => openAuth('signup')}
                     onLogin={() => openAuth('login')}
                   />
@@ -173,6 +175,7 @@ export default function App() {
             )}
           </AnimatePresence>
           {overlay?.kind === 'chat' && <CommunityChat onBack={close} onOpenRules={openRules} />}
+          {overlay?.kind === 'identity' && user && <IdentityScreen onBack={close} />}
           {overlay?.kind === 'organizer' && user && <OrganizerSpace onBack={close} onCreate={() => goTab('create')} onOpenEvent={(id) => open({ kind: 'detail', id })} />}
 
           <AnimatePresence>{!onboarded && !shownAuth && <Onboarding key="onboarding" onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />}</AnimatePresence>

@@ -5,6 +5,7 @@ import { SuspendedNotice } from '../components/CommunitySheets';
 import { Avatar, Menu, MenuRow, PrimaryButton } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { useAuth } from '../lib/auth';
+import { useIdentity } from '../lib/useIdentity';
 import { areaName, formatWhen, isPastDay } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { MY_ID } from '../lib/me';
@@ -77,6 +78,7 @@ export default function Profile({
   onOpenEvent,
   onCreate,
   onOpenRules,
+  onOpenIdentity,
 }: {
   onOpenHosting: () => void;
   onOpenGoing: () => void;
@@ -87,11 +89,15 @@ export default function Profile({
   onOpenEvent: (id: number) => void;
   onCreate: () => void;
   onOpenRules: () => void;
+  onOpenIdentity: () => void;
 }) {
   const { data: events } = useEvents();
   const { user, logout } = useAuth();
   const loc = useLocation();
   const [editing, setEditing] = useState(false);
+  const { data: identity } = useIdentity(Boolean(user && !user.verified));
+  const identityHint =
+    identity?.status === 'pending' ? 'En cours de vérification' : identity?.status === 'refused' ? `Refusée${identity.reason ? ` : ${identity.reason}` : ''}. Renvoie tes photos` : "Pièce d'identité + selfie";
 
   const stats = useMemo(() => {
     const list = events ?? [];
@@ -241,7 +247,7 @@ export default function Profile({
 
         <Menu>
           {user && !isOrganizer && <MenuRow icon={Briefcase} label="Devenir organisateur" hint="Badge vérifié, statistiques, promotion" onClick={onOpenOrganizer} />}
-          {user && !user.verified && <MenuRow icon={BadgeCheck} label="Vérifier mon identité" hint="Pièce d'identité + selfie" onClick={soon} />}
+          {user && !user.verified && <MenuRow icon={BadgeCheck} label="Vérifier mon identité" hint={identityHint} onClick={onOpenIdentity} />}
           {user && <MenuRow icon={CalendarCheck} label="Mes événements partagés" value={String(stats.shared)} onClick={onOpenHosting} />}
           <MenuRow icon={MessagesSquare} label="Discussion de la communauté" onClick={onOpenChat} />
           <MenuRow icon={ScrollText} label="Règles de la communauté" hint="Respect, vrais repas, jamais d'argent" onClick={onOpenRules} />

@@ -3,6 +3,7 @@ import express from 'express';
 import { verifyPassword } from './auth.js';
 import { deleteContent, dismissReports, isTarget, reportGroups } from './community.js';
 import type { Db } from './db.js';
+import { registerIdentityAdmin } from './identity.js';
 
 /** What an organizer can buy. Paid by Flooz / Mixx, validated by hand in the admin for now. */
 export const OFFERS = {
@@ -188,6 +189,9 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
 
   router.get('/me', (_req, res) => res.json({ email }));
 
+  // Identity checks: ID photo + selfie, approved or refused by hand.
+  registerIdentityAdmin(router, db);
+
   router.get('/stats', async (_req, res) => {
     const today = new Date().toISOString().slice(0, 10);
     const weekAgo = new Date(Date.now() - 7 * DAY).toISOString().replace('T', ' ').slice(0, 19);
@@ -205,8 +209,9 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
       count('SELECT COUNT(*) AS n FROM (SELECT DISTINCT target_type, COALESCE(target_id, event_id) AS t FROM reports) AS reported'),
       count("SELECT COUNT(*) AS n FROM boosts WHERE status = 'pending'"),
       count("SELECT COALESCE(SUM(amount), 0) AS n FROM boosts WHERE status = 'approved'"),
+      count("SELECT COUNT(*) AS n FROM identity_checks WHERE status = 'pending'"),
     ]);
-    const keys = ['users', 'new_users_7d', 'organizers', 'pending_organizers', 'events', 'upcoming_events', 'featured_events', 'participants', 'comments', 'chat_messages', 'reports', 'pending_boosts', 'revenue'];
+    const keys = ['users', 'new_users_7d', 'organizers', 'pending_organizers', 'events', 'upcoming_events', 'featured_events', 'participants', 'comments', 'chat_messages', 'reports', 'pending_boosts', 'revenue', 'pending_identity'];
     res.json(Object.fromEntries(keys.map((k, i) => [k, all[i]])));
   });
 
