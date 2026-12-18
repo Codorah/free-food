@@ -1,6 +1,4 @@
 import { useMemo, useRef, useState } from 'react';
-import { formatDistanceToNowStrict } from 'date-fns';
-import { fr } from 'date-fns/locale';
 import { ArrowLeft, BadgeCheck, CalendarDays, CircleCheck, ClipboardList, ExternalLink, Flag, MapPin, MessageCircle, PartyPopper, Send, Share2, Star, Users, Utensils, UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { EventMiniMap } from '../components/AppMap';
@@ -10,14 +8,12 @@ import { useAddComment, useEvent, useToggleGoing } from '../lib/api';
 import { cityOf } from '../lib/cities';
 import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, isWebLink, registrationOf, type EventDetail as Detail } from '../lib/events';
 import { useLocation } from '../lib/location';
+import { sqlDate, timeAgo } from '../lib/timeAgo';
 import { NEED_ACCOUNT } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { MY_ID, displayName } from '../lib/me';
 import { useReact } from '../lib/useCommunity';
 
-/** SQLite CURRENT_TIMESTAMP is UTC without a zone marker. */
-const sqlDate = (s: string) => new Date(s.includes('T') ? s : `${s.replace(' ', 'T')}Z`);
-const ago = (s: string) => `il y a ${formatDistanceToNowStrict(sqlDate(s), { locale: fr })}`;
 
 const COORDINATION_PROMPTS = ['Qui part du même quartier que moi ?', 'On se retrouve où avant ?', 'Il en reste encore ?'];
 
@@ -181,7 +177,7 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
                 <span className="font-title text-title-md text-on-surface">{formatWhen(event)}</span>
                 <span className="font-body text-body-sm text-on-surface-variant">
                   Partagé {event.host_name ? `par ${event.host_name} ` : ''}
-                  {ago(event.created_at)}
+                  {timeAgo(event.created_at)}
                 </span>
                 {Boolean(Number(event.host_organizer)) && (
                   <span className="inline-flex items-center gap-1 font-label text-label-md text-success">
@@ -325,7 +321,7 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
                           {displayName(c.user_email, c.user_name)}
                           {host && <span className="text-primary"> · Organisateur</span>}
                         </span>
-                        <span className="font-body text-body-sm text-on-surface-variant">{ago(c.created_at)}</span>
+                        <span className="font-body text-body-sm text-on-surface-variant">{timeAgo(c.created_at)}</span>
                       </div>
                       <button
                         type="button"

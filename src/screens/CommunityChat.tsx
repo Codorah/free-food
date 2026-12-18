@@ -1,7 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { formatDistanceToNowStrict } from 'date-fns';
-import { fr } from 'date-fns/locale';
 import { ArrowLeft, MessagesSquare, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { MessageSheet, ReactionChips, SuspendedNotice, type SheetMessage } from '../components/CommunitySheets';
@@ -9,11 +7,11 @@ import { Avatar, IconButton, Spinner, TopBar, cx } from '../components/ui';
 import { NEED_ACCOUNT, request } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { markChatSeen, useChatMessages } from '../lib/chat';
+import { timeAgo } from '../lib/timeAgo';
 import { MY_ID, displayName } from '../lib/me';
 import { useReact } from '../lib/useCommunity';
 import { useDialog } from '../lib/useDialog';
 
-const sqlDate = (s: string) => new Date(s.includes('T') ? s : `${s.replace(' ', 'T')}Z`);
 const SCOPE = { kind: 'chat' } as const;
 
 export default function CommunityChat({ onBack, onOpenRules }: { onBack: () => void; onOpenRules: () => void }) {
@@ -108,10 +106,7 @@ export default function CommunityChat({ onBack, onOpenRules }: { onBack: () => v
                     onToggle={(emoji) => ensureAccount('Crée ton compte pour réagir aux messages.') && react.mutate({ id: m.id, emoji })}
                   />
                   <span className="font-body text-body-sm text-on-surface-variant px-1">
-                    {formatDistanceToNowStrict(sqlDate(m.created_at), {
-                      locale: fr,
-                      addSuffix: true,
-                    })}
+                    {timeAgo(m.created_at)}
                   </span>
                 </div>
               </div>
