@@ -8,6 +8,9 @@ import express from 'express';
 import { sqliteDb } from './db.ts';
 import { registerApi } from './api.ts';
 
+/** YYYY-MM-DD, n days from today: tests never go stale with the calendar. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
 let server: Server;
 let base = '';
 let cookie = '';
@@ -39,7 +42,7 @@ const event = {
   location: 'Tokoin',
   latitude: 6.15,
   longitude: 1.21,
-  date: '2026-12-31',
+  date: inDays(30),
   time: '19:00',
   type: 'Fête',
   food_certainty: 'confirmed',

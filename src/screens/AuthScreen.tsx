@@ -6,6 +6,7 @@ import BrandMark from '../components/BrandMark';
 import PhoneField, { fieldCls } from '../components/PhoneField';
 import { PrimaryButton, cx } from '../components/ui';
 import { useAuth } from '../lib/auth';
+import { ORG_KINDS } from '../lib/organizer';
 import { DEFAULT_COUNTRY, toE164 } from '../lib/phone';
 import { useDialog } from '../lib/useDialog';
 
@@ -55,8 +56,6 @@ function PasswordInput({ value, onChange, autoComplete }: { value: string; onCha
     </span>
   );
 }
-
-const ORG_KINDS = ['Event tech', 'Fête', 'Campus', 'Association', 'Entreprise', 'Église / communauté', 'Autre'];
 
 function Choice({ icon: Icon, title, text, selected, onSelect }: { icon: LucideIcon; title: string; text: string; selected: boolean; onSelect: () => void }) {
   return (

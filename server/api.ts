@@ -274,6 +274,8 @@ export function validateEvent(body: unknown, isOurPhoto: (url: string) => boolea
   if (!location || location.length > 200) return { error: "L'adresse est obligatoire (200 caractères maximum)." };
   const date = str(b.date);
   if (!realDate(date)) return { error: 'Date invalide.' };
+  // Yesterday is still accepted (phones a few hours off, a party that ran past midnight); older is a mistake.
+  if (date < new Date(Date.now() - 86_400_000).toISOString().slice(0, 10)) return { error: 'Cette date est déjà passée.' };
   const time = str(b.time);
   if (time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return { error: 'Heure invalide.' };
   const latitude = num(b.latitude);

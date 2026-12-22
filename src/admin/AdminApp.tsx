@@ -363,6 +363,9 @@ function Boosts() {
 
 const TARGET_LABEL: Record<Report['target_type'], string> = { event: 'Événement', comment: 'Commentaire', chat: 'Message (discussion)' };
 const DELETE_PATH: Record<Report['target_type'], string> = { event: 'events', comment: 'comments', chat: 'chat' };
+/** « sam. 27 déc. · 18h00 » */
+const eventDay = (date: string, time: string | null) =>
+  new Date(`${date}T00:00`).toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' }) + (time ? ` · ${time.slice(0, 5).replace(':', 'h')}` : '');
 const until = (ms: number) => new Date(ms).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 const isSuspended = (ms: number | null) => ms != null && ms > Date.now();
 
@@ -462,7 +465,7 @@ function Events() {
               {e.featured_until && <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-primary text-on-primary font-label text-label-sm"><Star size={12} aria-hidden /> À la une jusqu'au {new Date(e.featured_until).toLocaleDateString('fr-FR')}</span>}
             </div>
             <p className="font-body text-body-md text-on-surface-variant">
-              {e.date} {e.time ?? ''} · {e.location} · par {e.host_name ?? 'compte supprimé / démo'}
+              {eventDay(e.date, e.time)} · {e.location} · par {e.host_name ?? 'compte supprimé / démo'}
             </p>
             <p className="font-body text-body-sm text-on-surface tabular-nums">
               {e.view_count} vues · {e.participant_count} J'y vais · {e.comment_count} commentaires

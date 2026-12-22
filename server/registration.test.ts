@@ -8,11 +8,14 @@ import express from 'express';
 import { sqliteDb } from './db.ts';
 import { registerApi, validateEvent } from './api.ts';
 
+/** YYYY-MM-DD, n days from today: tests never go stale with the calendar. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
 let server: Server;
 let base = '';
 let cookie = '';
 
-const event = { name: 'Atelier IA', location: 'CUBE, Tokoin', latitude: 6.14, longitude: 1.22, date: '2026-12-30', time: '10:00', type: 'Event tech', food_certainty: 'confirmed' };
+const event = { name: 'Atelier IA', location: 'CUBE, Tokoin', latitude: 6.14, longitude: 1.22, date: inDays(30), time: '10:00', type: 'Event tech', food_certainty: 'confirmed' };
 const send = (method: string, p: string, body?: unknown) =>
   fetch(base + p, { method, headers: { 'Content-Type': 'application/json', cookie }, body: body === undefined ? undefined : JSON.stringify(body) });
 
@@ -47,24 +50,24 @@ test('registration: only real web links, deadline not after the event', () => {
     const v = validateEvent({ ...event, registration_required: true, registration_url: bad });
     assert.ok('error' in v, bad);
   }
-  const late = validateEvent({ ...event, registration_required: true, registration_url: 'https://lu.ma/x', registration_deadline: '2026-12-31' });
+  const late = validateEvent({ ...event, registration_required: true, registration_url: 'https://lu.ma/x', registration_deadline: inDays(31) });
   assert.ok('error' in late);
   const bad = validateEvent({ ...event, registration_required: true, registration_url: 'https://lu.ma/x', registration_deadline: 'demain' });
   assert.ok('error' in bad);
-  const ok = validateEvent({ ...event, registration_required: true, registration_url: 'https://lu.ma/x', registration_deadline: '2026-12-28' });
+  const ok = validateEvent({ ...event, registration_required: true, registration_url: 'https://lu.ma/x', registration_deadline: inDays(28) });
   assert.ok('value' in ok);
-  assert.equal(ok.value.registration_deadline, '2026-12-28');
+  assert.equal(ok.value.registration_deadline, inDays(28));
 });
 
 test('registration: saved with the event and shown in the list and the detail', async () => {
-  const res = await send('POST', '/api/events', { ...event, registration_required: true, registration_url: 'https://forms.gle/abc', registration_info: 'Places limitées', registration_deadline: '2026-12-29' });
+  const res = await send('POST', '/api/events', { ...event, registration_required: true, registration_url: 'https://forms.gle/abc', registration_info: 'Places limitées', registration_deadline: inDays(29) });
   assert.equal(res.status, 200);
   const { id } = await res.json();
   const detail = await (await send('GET', `/api/events/${id}`)).json();
   assert.equal(Number(detail.registration_required), 1);
   assert.equal(detail.registration_url, 'https://forms.gle/abc');
   assert.equal(detail.registration_info, 'Places limitées');
-  assert.equal(detail.registration_deadline, '2026-12-29');
+  assert.equal(detail.registration_deadline, inDays(29));
   const card = (await (await send('GET', '/api/events')).json()).find((e: { id: number }) => e.id === id);
   assert.equal(Number(card.registration_required), 1);
 

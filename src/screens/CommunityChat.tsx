@@ -4,7 +4,7 @@ import { ArrowLeft, MessagesSquare, Send } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { MessageSheet, ReactionChips, SuspendedNotice, type SheetMessage } from '../components/CommunitySheets';
 import { Avatar, IconButton, Spinner, TopBar, cx } from '../components/ui';
-import { NEED_ACCOUNT, request } from '../lib/api';
+import { NEED_ACCOUNT, friendlyError, request } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { markChatSeen, useChatMessages } from '../lib/chat';
 import { timeAgo } from '../lib/timeAgo';
@@ -42,7 +42,7 @@ export default function CommunityChat({ onBack, onOpenRules }: { onBack: () => v
       setInput('');
       qc.invalidateQueries({ queryKey: ['chat'] });
     },
-    onError: (err) => err.message !== NEED_ACCOUNT && toast.error(/suspendu/.test(err.message) ? err.message : "Le message n'est pas parti, réessaie."),
+    onError: (err) => err.message !== NEED_ACCOUNT && toast.error(friendlyError(err, "Le message n'est pas parti, réessaie.")),
   });
 
   useEffect(() => {

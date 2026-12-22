@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { blobHostFromToken, diskPhotos } from './photos.ts';
 import { validateEvent } from './api.ts';
 
+/** YYYY-MM-DD, n days from today: tests never go stale with the calendar. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
 const TOKEN = 'vercel_blob_rw_USGagjZTmwd6Tmwk_0123456789abcdefABCDEF';
 
 test('the public host of our Blob store comes from its token', () => {
@@ -20,7 +23,7 @@ test('disk store: only /uploads/<file> counts as ours', () => {
 test('an event poster must be a photo of our own store', async () => {
   const { blobPhotos } = await import('./photos.ts');
   const blob = blobPhotos(TOKEN);
-  const event = { name: 'Mariage', location: 'Bè', date: '2026-12-20' };
+  const event = { name: 'Mariage', location: 'Bè', date: inDays(30) };
   const ours = 'https://usgagjztmwd6tmwk.public.blob.vercel-storage.com/events/1797-ab12.jpg';
   assert.ok('value' in validateEvent({ ...event, poster_url: ours }, blob.isOurs));
   for (const bad of [

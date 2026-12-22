@@ -235,7 +235,15 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
       // Verified by hand: a waiting ID check is settled too, and its photos erased.
       if (req.body.verified) await db.run("UPDATE identity_checks SET status = 'approved', document = NULL, selfie = NULL, decided_at = ? WHERE user_id = ? AND status = 'pending'", Date.now(), req.params.id);
     }
-    if (typeof req.body?.organizer === 'boolean') await db.run('UPDATE users SET role = ? WHERE id = ?', req.body.organizer ? 'organizer' : 'user', req.params.id);
+    if (typeof req.body?.organizer === 'boolean') {
+      const on = req.body.organizer;
+      await db.tx(async (t) => {
+        // Role and account type move together, so the app never says « validation en cours » to someone already decided.
+        await t.run('UPDATE users SET role = ?, account_type = ? WHERE id = ?', on ? 'organizer' : 'user', on ? 'organizer' : 'user', req.params.id);
+        // A request still waiting is settled by this decision.
+        await t.run("UPDATE organizer_requests SET status = ?, decided_at = CURRENT_TIMESTAMP WHERE user_id = ? AND status = 'pending'", on ? 'approved' : 'refused', req.params.id);
+      });
+    }
     // Suspension: N days without posting (0 lifts it).
     const days = req.body?.suspended_days;
     if (typeof days === 'number' && Number.isInteger(days) && days >= 0 && days <= 365) {
@@ -312,7 +320,8 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
     if (r.status !== 'pending') return res.status(409).json({ error: 'Demande déjà traitée.' });
     await db.tx(async (t) => {
       await t.run('UPDATE organizer_requests SET status = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?', status, id);
-      await t.run('UPDATE users SET role = ? WHERE id = ?', status === 'approved' ? 'organizer' : 'user', r.user_id);
+      // Refused: back to a personal account (they can ask again from « Devenir organisateur »).
+      await t.run('UPDATE users SET role = ?, account_type = ? WHERE id = ?', status === 'approved' ? 'organizer' : 'user', status === 'approved' ? 'organizer' : 'user', r.user_id);
     });
     res.json({ success: true });
   });

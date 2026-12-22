@@ -36,6 +36,7 @@ const nextHour = () => {
   return format(d, 'HH:mm');
 };
 const ymd = (d: Date) => format(d, 'yyyy-MM-dd');
+const minutesOf = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 
 const STEPS = [
   { title: "C'est quoi\u00A0?", text: 'Le type de repas et un titre clair.' },
@@ -85,6 +86,8 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
       if (!date) e.date = 'Choisis une date.';
       else if (date < ymd(new Date())) e.date = 'La date est déjà passée.';
       if (!time) e.time = 'Choisis une heure.';
+      // Today, an hour long gone is a typo (a meal that started less than 3 h ago is still « en cours »).
+      else if (date === ymd(new Date()) && minutesOf(time) < minutesOf(format(new Date(), 'HH:mm')) - 180) e.time = 'Cette heure est déjà passée. Vérifie l’heure ou choisis un autre jour.';
     }
     if (s === 2 && !address.trim()) e.address = 'Indique le lieu ou un repère connu.';
     if (s === 3 && registration) {

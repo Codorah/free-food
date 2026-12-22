@@ -192,3 +192,34 @@ test('organizer: cancel one of my own events, never someone else’s', async () 
   const me = await (await send('GET', '/api/organizer/me', undefined, bob)).json();
   assert.equal(me.events.some((e: { id: number }) => e.id === id), false);
 });
+
+test('organizer refused or removed: back to a personal account, never « validation en cours » forever', async () => {
+  const { cookie, id } = await signup('95000020', 'Refusee');
+  await send('POST', '/api/organizer/request', { org_name: 'Asso test', kind: 'Association' }, cookie);
+  assert.equal((await (await send('GET', '/api/auth/me', undefined, cookie)).json()).account_type, 'organizer');
+  const reqs = await (await send('GET', '/api/admin/organizer-requests', undefined, admin)).json();
+  const mine = reqs.find((r: { pseudo: string; status: string }) => r.pseudo === 'Refusee' && r.status === 'pending');
+  assert.equal((await send('POST', `/api/admin/organizer-requests/${mine.id}`, { status: 'refused' }, admin)).status, 200);
+  const me = await (await send('GET', '/api/auth/me', undefined, cookie)).json();
+  assert.equal(me.account_type, 'user');
+  assert.equal(me.organizer, false);
+
+  // Asking again, then the admin promotes by hand: the waiting request is settled too.
+  assert.equal((await send('POST', '/api/organizer/request', { org_name: 'Asso test', kind: 'Association' }, cookie)).status, 201);
+  assert.equal((await send('PATCH', `/api/admin/users/${id}`, { organizer: true }, admin)).status, 200);
+  const after = await (await send('GET', '/api/admin/organizer-requests', undefined, admin)).json();
+  assert.equal(after.some((r: { pseudo: string; status: string }) => r.pseudo === 'Refusee' && r.status === 'pending'), false);
+  assert.equal((await (await send('GET', '/api/auth/me', undefined, cookie)).json()).organizer, true);
+
+  // Removed by the admin: personal account again.
+  await send('PATCH', `/api/admin/users/${id}`, { organizer: false }, admin);
+  const removed = await (await send('GET', '/api/auth/me', undefined, cookie)).json();
+  assert.equal(removed.organizer, false);
+  assert.equal(removed.account_type, 'user');
+});
+
+test('events: a date older than yesterday is refused', async () => {
+  const res = await send('POST', '/api/events', event('Trop tard', isoDay(-3)), bob);
+  assert.equal(res.status, 400);
+  assert.match((await res.json()).error, /déjà passée/);
+});

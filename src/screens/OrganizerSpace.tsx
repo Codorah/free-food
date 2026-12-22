@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../components/ui';
 import { request } from '../lib/api';
+import { ORG_KINDS } from '../lib/organizer';
 import { useSubPages } from '../lib/subPages';
 import { useDialog } from '../lib/useDialog';
 
@@ -57,7 +58,7 @@ function useOrganizer() {
 function RequestForm() {
   const qc = useQueryClient();
   const [org, setOrg] = useState('');
-  const [kind, setKind] = useState('');
+  const [kind, setKind] = useState(ORG_KINDS[0]);
   const [contact, setContact] = useState('');
   const [message, setMessage] = useState('');
   const send = useMutation({
@@ -87,8 +88,12 @@ function RequestForm() {
         <input value={org} onChange={(e) => setOrg(e.target.value)} required maxLength={80} className={inputCls} placeholder="Ex. CUBE Lomé" />
       </label>
       <label className="flex flex-col gap-gutter-xs">
-        <span className="font-label text-label-md">Ce que tu organises</span>
-        <input value={kind} onChange={(e) => setKind(e.target.value)} maxLength={40} className={inputCls} placeholder="Events tech, fêtes, association…" />
+        <span className="font-label text-label-md">Tu organises surtout</span>
+        <select value={kind} onChange={(e) => setKind(e.target.value)} className={inputCls}>
+          {ORG_KINDS.map((k) => (
+            <option key={k}>{k}</option>
+          ))}
+        </select>
       </label>
       <label className="flex flex-col gap-gutter-xs">
         <span className="font-label text-label-md">Contact (facultatif)</span>

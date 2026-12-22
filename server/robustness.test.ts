@@ -9,6 +9,9 @@ import { sqliteDb } from './db.ts';
 import { registerApi, validateEvent } from './api.ts';
 import { hashPassword } from './auth.ts';
 
+/** YYYY-MM-DD, n days from today: tests never go stale with the calendar. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
 // Fake admin for tests only.
 const ADMIN_EMAIL = 'admin@example.test';
 const ADMIN_PASSWORD = 'test-admin-pass';
@@ -20,7 +23,7 @@ let guest = '';
 let other = '';
 let admin = '';
 
-const event = { name: 'Buffet du quartier', location: 'Bè', latitude: 6.13, longitude: 1.23, date: '2026-12-30', time: '12:00', type: 'Fête', food_certainty: 'confirmed' };
+const event = { name: 'Buffet du quartier', location: 'Bè', latitude: 6.13, longitude: 1.23, date: inDays(30), time: '12:00', type: 'Fête', food_certainty: 'confirmed' };
 const send = (method: string, p: string, body?: unknown, cookie = '', ip = '10.2.0.1') =>
   fetch(base + p, { method, headers: { 'Content-Type': 'application/json', cookie, 'x-forwarded-for': ip }, body: body === undefined ? undefined : JSON.stringify(body) });
 const cookieOf = (res: Response) => (res.headers.get('set-cookie') ?? '').split(';')[0];

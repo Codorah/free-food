@@ -9,6 +9,9 @@ import { sqliteDb } from './db.ts';
 import { registerApi } from './api.ts';
 import { hashPassword } from './auth.ts';
 
+/** YYYY-MM-DD, n days from today: tests never go stale with the calendar. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
 // Fake admin for tests only.
 const ADMIN_EMAIL = 'admin@example.test';
 const ADMIN_PASSWORD = 'test-admin-pass';
@@ -34,7 +37,7 @@ async function chat(who: string, content: string): Promise<number> {
   const list = await json(send('GET', '/api/chat', undefined, u[who].cookie));
   return list.filter((m: { content: string }) => m.content === content).at(-1).id;
 }
-const event = { name: 'Fête de quartier', location: 'Bè', latitude: 6.13, longitude: 1.23, date: '2026-12-30', time: '12:00', type: 'Fête', food_certainty: 'confirmed', description: 'Riz' };
+const event = { name: 'Fête de quartier', location: 'Bè', latitude: 6.13, longitude: 1.23, date: inDays(30), time: '12:00', type: 'Fête', food_certainty: 'confirmed', description: 'Riz' };
 
 before(async () => {
   const app = express();

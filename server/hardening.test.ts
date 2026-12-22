@@ -10,6 +10,9 @@ import express from 'express';
 import { sqliteDb } from './db.ts';
 import { registerApi } from './api.ts';
 
+/** YYYY-MM-DD, n days from today: tests never go stale with the calendar. */
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
 let server: Server;
 let base = '';
 let cookie = '';
@@ -47,7 +50,7 @@ function uploadForm(bytes: Buffer, name: string, type: string) {
   return fetch(base + '/api/upload', { method: 'POST', body: fd, headers: { cookie } });
 }
 
-const validEvent = { name: 'Buffet', location: 'Tokoin', latitude: 6.15, longitude: 1.21, date: '2026-12-30', time: '12:00', type: 'Fête', food_certainty: 'confirmed', description: 'Riz' };
+const validEvent = { name: 'Buffet', location: 'Tokoin', latitude: 6.15, longitude: 1.21, date: inDays(30), time: '12:00', type: 'Fête', food_certainty: 'confirmed', description: 'Riz' };
 
 /* C1: uploads */
 test('upload: a real PNG is stored with a .png name chosen by the server', async () => {

@@ -91,3 +91,11 @@ test('toLink / isWebLink : on complète les liens tapés sans https, on refuse l
   assert.ok(!isWebLink('Envoie un SMS'));
   assert.ok(!isWebLink('https://'));
 });
+
+test('friendlyError: the server’s sentence is kept, technical errors get the fallback', async () => {
+  const { friendlyError } = await import('./errors.ts');
+  assert.equal(friendlyError(new Error('Doucement ! Réessaie dans une minute.'), 'x'), 'Doucement ! Réessaie dans une minute.');
+  assert.equal(friendlyError(new Error('Failed to fetch'), 'Pas de réseau'), 'Pas de réseau');
+  assert.equal(friendlyError(new Error('Erreur 502'), 'Réessaie'), 'Réessaie');
+  assert.equal(friendlyError(new Error('Internal Server Error'), 'Réessaie'), 'Réessaie');
+});

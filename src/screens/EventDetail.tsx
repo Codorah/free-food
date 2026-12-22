@@ -9,7 +9,7 @@ import { cityOf } from '../lib/cities';
 import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, isWebLink, registrationOf, type EventDetail as Detail } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { sqlDate, timeAgo } from '../lib/timeAgo';
-import { NEED_ACCOUNT } from '../lib/api';
+import { NEED_ACCOUNT, friendlyError } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { MY_ID, displayName } from '../lib/me';
 import { useReact } from '../lib/useCommunity';
@@ -102,7 +102,7 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
       onSuccess: () =>
         toast.success(isGoing ? 'Ok, tu ne viens plus.' : mustRegister ? 'Super, tu y vas ! N’oublie pas de t’inscrire 📝' : 'Super, tu y vas ! 🎉', { duration: mustRegister && !isGoing ? 5000 : undefined }),
       // A 401 already opens the login screen (see AuthProvider): no extra toast.
-      onError: (err) => err.message !== NEED_ACCOUNT && toast.error("Ça n'a pas marché, réessaie."),
+      onError: (err) => err.message !== NEED_ACCOUNT && toast.error(friendlyError(err, "Ça n'a pas marché, réessaie.")),
     });
   };
 
@@ -125,7 +125,7 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
     if (!user) return askAccount('Crée ton compte pour commenter.');
     addComment.mutate(content, {
       onSuccess: () => setComment(''),
-      onError: (err) => err.message !== NEED_ACCOUNT && toast.error(/suspendu/.test(err.message) ? err.message : "Le message n'est pas parti, réessaie."),
+      onError: (err) => err.message !== NEED_ACCOUNT && toast.error(friendlyError(err, "Le message n'est pas parti, réessaie.")),
     });
   };
 
