@@ -14,6 +14,7 @@ const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString(
 let server: Server;
 let base = '';
 let cookie = '';
+const db = sqliteDb(new Database(':memory:'));
 
 const event = { name: 'Atelier IA', location: 'CUBE, Tokoin', latitude: 6.14, longitude: 1.22, date: inDays(30), time: '10:00', type: 'Event tech', food_certainty: 'confirmed' };
 const send = (method: string, p: string, body?: unknown) =>
@@ -21,11 +22,13 @@ const send = (method: string, p: string, body?: unknown) =>
 
 before(async () => {
   const app = express();
-  await registerApi(app, sqliteDb(new Database(':memory:')), os.tmpdir());
+  await registerApi(app, db, os.tmpdir());
   await new Promise<void>((r) => (server = app.listen(0, () => r())));
   base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   const res = await send('POST', '/api/auth/signup', { phone: '98000001', password: 'motdepasse1', pseudo: 'Orga', first_name: 'Eli', last_name: 'DOE', accept_rules: true });
   cookie = (res.headers.get('set-cookie') ?? '').split(';')[0];
+  // « Sur inscription » is for validated organizers.
+  await db.run("UPDATE users SET role = 'organizer', account_type = 'organizer' WHERE id = ?", (await res.json()).id);
 });
 after(() => server.close());
 

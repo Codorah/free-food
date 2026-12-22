@@ -5,6 +5,7 @@ import { deleteContent, dismissReports, isTarget, reportGroups } from './communi
 import type { Db } from './db.js';
 import { registerIdentityAdmin } from './identity.js';
 import { cleanCity, notify, registerNotificationsAdmin } from './notifications.js';
+import { LIMITS, POSTER_PRICE, PURCHASES, type PurchaseKey, isPro, planUser, today, upcomingCount, upcomingLimit } from './plans.js';
 
 /**
  * What an organizer can buy. Paid by Flooz / Mixx, validated by hand in the admin for now.
@@ -18,8 +19,6 @@ export const OFFERS = {
 type OfferKey = keyof typeof OFFERS;
 /** Names of offers that are no longer sold, for the history. */
 export const OFFER_LABELS: Record<string, string> = { boost_banner: 'Boost + Bannière', boost: OFFERS.boost.label, boost_alert: OFFERS.boost_alert.label };
-/** The team makes the poster for you (the poster studio in the app stays free). */
-export const BANNER_DESIGN_PRICE = 3000;
 
 const DAY = 86_400_000;
 const text = (v: unknown, max: number) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
@@ -29,6 +28,41 @@ export function validateOrganizerRequest(b: Record<string, unknown>): { value: {
   if (org_name.length < 2) return { error: "Le nom de l'organisation est obligatoire." };
   return { value: { org_name, kind: text(b.kind ?? b.org_kind, 40), contact: text(b.contact, 60), message: text(b.message, 500) } };
 }
+
+type Tx = Parameters<Parameters<Db['tx']>[0]>[0];
+
+interface BoostRow {
+  event_id: number;
+  user_id: string;
+  offer: string;
+  days: number;
+  posters: number;
+  city: string | null;
+  name: string;
+  date: string;
+  time: string | null;
+  location: string;
+}
+
+/** A paid (or included) pin goes live: green at the top, the host is told, and the town too for an alert. */
+async function applyBoost(t: Tx, b: BoostRow): Promise<void> {
+  const now = Date.now();
+  await t.run('UPDATE events SET featured_until = CASE WHEN COALESCE(featured_until, 0) > ? THEN featured_until ELSE ? END + ? WHERE id = ?', now, now, b.days * DAY, b.event_id);
+  if (b.posters > 0) await t.run('UPDATE users SET poster_credits = poster_credits + ? WHERE id = ?', b.posters, b.user_id);
+  await notify(t, {
+    user_id: b.user_id,
+    event_id: b.event_id,
+    title: `« ${b.name} » est épinglé 📌`,
+    body: `Il est en haut de l'accueil pendant ${b.days} jours.` + (b.posters > 0 ? ' Ton affiche est prête à être créée.' : ''),
+  });
+  // « Épinglé + Alerte »: everyone in the town hears about it.
+  if (b.offer === 'boost_alert' || b.offer === 'boost_banner') {
+    const when = new Date(`${b.date}T00:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) + (b.time ? ` à ${b.time.slice(0, 5).replace(':', 'h')}` : '');
+    await notify(t, { city: b.city, event_id: b.event_id, title: `📌 ${b.name}`, body: `${when} · ${b.location}` });
+  }
+}
+
+const BOOST_ROW = 'SELECT b.event_id, b.user_id, b.offer, b.days, b.posters, b.status, b.city, e.name, e.date, e.time, e.location FROM boosts b JOIN events e ON e.id = b.event_id WHERE b.id = ?';
 
 /** Removes an event and everything attached to it. */
 async function deleteEvent(db: Db, id: number): Promise<void> {
@@ -60,7 +94,7 @@ export function createOrganizerRouter(
     if (!u) return res.status(401).json({ error: 'Connecte-toi pour continuer.' });
     const now = Date.now();
     const events = await db.all(
-        `SELECT e.id, e.name, e.date, e.time, e.location, e.type, e.view_count, e.latitude, e.longitude, e.poster_url,
+        `SELECT e.id, e.name, e.date, e.time, e.location, e.type, e.view_count, e.latitude, e.longitude, e.poster_url, e.studio_poster,
           CASE WHEN e.featured_until > ? THEN e.featured_until ELSE NULL END AS featured_until,
           (SELECT COUNT(*) FROM participants WHERE event_id = e.id) AS participant_count,
           (SELECT COUNT(*) FROM comments WHERE event_id = e.id AND hidden = 0) AS comment_count
@@ -69,9 +103,11 @@ export function createOrganizerRouter(
       req.userId,
     );
     const boosts = await db.all(
-      'SELECT b.id, b.event_id, e.name AS event_name, b.offer, b.amount, b.days, b.status, b.city, b.created_at FROM boosts b JOIN events e ON e.id = b.event_id WHERE b.user_id = ? ORDER BY b.id DESC',
+      'SELECT b.id, b.event_id, e.name AS event_name, b.offer, b.amount, b.days, b.status, b.city, b.posters, b.created_at FROM boosts b JOIN events e ON e.id = b.event_id WHERE b.user_id = ? ORDER BY b.id DESC',
       req.userId,
     );
+    const purchases = await db.all('SELECT id, item, amount, status, created_at FROM purchases WHERE user_id = ? ORDER BY id DESC LIMIT 20', req.userId);
+    const p = (await planUser(db, req.userId!))!;
     // Honest numbers for the offers page: how many people the app reaches today.
     const members = Number((await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users'))!.n);
     res.json({
@@ -82,7 +118,18 @@ export function createOrganizerRouter(
       boosts,
       offers: OFFERS,
       offer_labels: OFFER_LABELS,
-      banner_design_price: BANNER_DESIGN_PRICE,
+      purchases,
+      prices: PURCHASES,
+      poster_price: POSTER_PRICE,
+      plan: {
+        pro: isPro(p),
+        pro_until: p.pro_until ? Number(p.pro_until) : null,
+        poster_credits: Number(p.poster_credits),
+        alert_credits: Number(p.alert_credits),
+        upcoming: await upcomingCount(db, req.userId!),
+        upcoming_limit: upcomingLimit(p),
+        limits: LIMITS,
+      },
       members,
       payment_number: process.env.PAYMENT_NUMBER || null,
     });
@@ -97,13 +144,37 @@ export function createOrganizerRouter(
   });
 
   // New poster for my own event (made in the poster studio, or a new photo).
+  // One poster credit per event (the first one is offered); changing it again for the same event is free; Pro is unlimited.
   router.patch('/events/:id/poster', requireActive, async (req, res) => {
     const id = /^\d{1,9}$/.test(req.params.id) ? Number(req.params.id) : 0;
-    if (!id || !(await db.get('SELECT 1 AS x FROM events WHERE id = ? AND reporter_email = ?', id, req.userId))) return res.status(404).json({ error: 'Événement introuvable.' });
+    const ev = id ? await db.get<{ studio_poster: number }>('SELECT studio_poster FROM events WHERE id = ? AND reporter_email = ?', id, req.userId) : undefined;
+    if (!ev) return res.status(404).json({ error: 'Événement introuvable.' });
+    const p = (await planUser(db, req.userId!))!;
+    if (p.role !== 'organizer') return res.status(403).json({ error: "Le studio d'affiches est réservé aux organisateurs validés." });
     const url = typeof req.body?.poster_url === 'string' ? req.body.poster_url.trim() : '';
     if (!url || !isOurPhoto(url)) return res.status(400).json({ error: 'Photo invalide.' });
-    await db.run('UPDATE events SET poster_url = ? WHERE id = ?', url, id);
+    const paid = Number(ev.studio_poster) === 1 || isPro(p);
+    const ok = await db.tx(async (t) => {
+      if (!paid && !(await t.run('UPDATE users SET poster_credits = poster_credits - 1 WHERE id = ? AND poster_credits > 0', req.userId)).changes) return false;
+      await t.run('UPDATE events SET poster_url = ?, studio_poster = 1 WHERE id = ?', url, id);
+      return true;
+    });
+    if (!ok) return res.status(402).json({ error: `Plus d'affiche disponible : prends 1 affiche (${PURCHASES.poster.amount} F) ou le pack de ${PURCHASES.poster_pack.posters} (${PURCHASES.poster_pack.amount} F).` });
     res.json({ success: true, poster_url: url });
+  });
+
+  // Pro, one poster or a pack: paid by Flooz / Mixx, then validated by the team.
+  router.post('/purchases', requireActive, async (req, res) => {
+    const u = (await user(req.userId!))!;
+    if (u.role !== 'organizer') return res.status(403).json({ error: 'Réservé aux organisateurs validés.' });
+    const item = req.body?.item;
+    if (typeof item !== 'string' || !Object.hasOwn(PURCHASES, item)) return res.status(400).json({ error: 'Achat inconnu.' });
+    if (await db.get("SELECT 1 AS x FROM purchases WHERE user_id = ? AND item = ? AND status = 'pending'", req.userId, item)) {
+      return res.status(409).json({ error: "Ce paiement est déjà en attente de vérification par l'équipe." });
+    }
+    const { amount } = PURCHASES[item as PurchaseKey];
+    const id = await db.insert('INSERT INTO purchases (user_id, item, amount) VALUES (?, ?, ?)', req.userId, item, amount);
+    res.status(201).json({ id, item, amount, status: 'pending' });
   });
 
   router.post('/request', async (req, res) => {
@@ -128,7 +199,7 @@ export function createOrganizerRouter(
     const ev = Number.isInteger(eventId) && eventId > 0 ? await db.get<{ reporter_email: string; date: string }>('SELECT reporter_email, date FROM events WHERE id = ?', eventId) : undefined;
     if (!ev || ev.reporter_email !== req.userId) return res.status(403).json({ error: "Tu ne peux promouvoir que tes propres événements." });
     // Today in Lomé (UTC+0): an event from an earlier day can no longer be put forward.
-    if (ev.date < new Date().toISOString().slice(0, 10)) return res.status(409).json({ error: 'Cet événement est déjà passé : il ne peut plus être mis à la une.' });
+    if (ev.date < today()) return res.status(409).json({ error: 'Cet événement est déjà passé : il ne peut plus être mis à la une.' });
     // Older app versions still ask for « boost_banner »: it became « Épinglé + Alerte ».
     const asked = req.body?.offer === 'boost_banner' ? 'boost_alert' : req.body?.offer;
     if (typeof asked !== 'string' || !Object.hasOwn(OFFERS, asked)) return res.status(400).json({ error: 'Offre inconnue.' });
@@ -138,9 +209,22 @@ export function createOrganizerRouter(
     // The alert goes to the event's town (worked out by the app from the pin).
     const city = offer.alert ? cleanCity(req.body?.city) : null;
     if (offer.alert && !city) return res.status(400).json({ error: "Choisis la ville qui recevra l'alerte." });
-    const amount = offer.amount + (req.body?.with_design === true ? BANNER_DESIGN_PRICE : 0);
-    const id = await db.insert('INSERT INTO boosts (event_id, user_id, offer, amount, days, city) VALUES (?, ?, ?, ?, ?, ?)', eventId, req.userId, offerKey, amount, offer.days, city);
-    res.status(201).json({ id, offer: offerKey, amount, days: offer.days, city, status: 'pending' });
+    const p = (await planUser(db, req.userId!))!;
+    // Pro includes one « Épinglé + Alerte » a month: it goes live at once, nothing to pay.
+    if (offerKey === 'boost_alert' && Number(p.alert_credits) > 0) {
+      const id = await db.tx(async (t) => {
+        if (!(await t.run('UPDATE users SET alert_credits = alert_credits - 1 WHERE id = ? AND alert_credits > 0', req.userId)).changes) return 0;
+        const newId = await t.insert("INSERT INTO boosts (event_id, user_id, offer, amount, days, city, status, decided_at) VALUES (?, ?, ?, 0, ?, ?, 'approved', CURRENT_TIMESTAMP)", eventId, req.userId, offerKey, offer.days, city);
+        await applyBoost(t, (await t.get<BoostRow>(BOOST_ROW, newId))!);
+        return newId;
+      });
+      if (id) return res.status(201).json({ id, offer: offerKey, amount: 0, days: offer.days, city, status: 'approved', included: true });
+    }
+    // « + 1 affiche » (older apps: « with_design »): not needed with Pro, where posters are unlimited.
+    const posters = (req.body?.with_poster === true || req.body?.with_design === true) && !isPro(p) ? 1 : 0;
+    const amount = offer.amount + posters * POSTER_PRICE;
+    const id = await db.insert('INSERT INTO boosts (event_id, user_id, offer, amount, days, city, posters) VALUES (?, ?, ?, ?, ?, ?, ?)', eventId, req.userId, offerKey, amount, offer.days, city, posters);
+    res.status(201).json({ id, offer: offerKey, amount, days: offer.days, city, posters, status: 'pending' });
   });
 
   return router;
@@ -234,6 +318,7 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
   router.get('/stats', async (_req, res) => {
     const today = new Date().toISOString().slice(0, 10);
     const weekAgo = new Date(Date.now() - 7 * DAY).toISOString().replace('T', ' ').slice(0, 19);
+    const monthAgo = new Date(Date.now() - 30 * DAY).toISOString().replace('T', ' ').slice(0, 19);
     const all = await Promise.all([
       count('SELECT COUNT(*) AS n FROM users'),
       count('SELECT COUNT(*) AS n FROM users WHERE created_at >= ?', weekAgo),
@@ -247,18 +332,24 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
       count('SELECT COUNT(*) AS n FROM chat_messages'),
       count('SELECT COUNT(*) AS n FROM (SELECT DISTINCT target_type, COALESCE(target_id, event_id) AS t FROM reports) AS reported'),
       count("SELECT COUNT(*) AS n FROM boosts WHERE status = 'pending'"),
-      count("SELECT COALESCE(SUM(amount), 0) AS n FROM boosts WHERE status = 'approved'"),
+      count("SELECT (SELECT COALESCE(SUM(amount), 0) FROM boosts WHERE status = 'approved') + (SELECT COALESCE(SUM(amount), 0) FROM purchases WHERE status = 'approved') AS n"),
       count("SELECT COUNT(*) AS n FROM identity_checks WHERE status = 'pending'"),
-      count("SELECT COALESCE(SUM(amount), 0) AS n FROM boosts WHERE status = 'approved' AND created_at >= ?", new Date(Date.now() - 30 * DAY).toISOString().replace('T', ' ').slice(0, 19)),
-      count("SELECT COUNT(*) AS n FROM boosts WHERE status = 'approved'"),
+      count(
+        "SELECT (SELECT COALESCE(SUM(amount), 0) FROM boosts WHERE status = 'approved' AND created_at >= ?) + (SELECT COALESCE(SUM(amount), 0) FROM purchases WHERE status = 'approved' AND created_at >= ?) AS n",
+        monthAgo,
+        monthAgo,
+      ),
+      count("SELECT COUNT(*) AS n FROM boosts WHERE status = 'approved' AND amount > 0"),
+      count("SELECT COUNT(*) AS n FROM purchases WHERE status = 'pending'"),
+      count("SELECT COUNT(*) AS n FROM users WHERE role = 'organizer' AND pro_until > ?", Date.now()),
     ]);
-    const keys = ['users', 'new_users_7d', 'organizers', 'pending_organizers', 'events', 'upcoming_events', 'featured_events', 'participants', 'comments', 'chat_messages', 'reports', 'pending_boosts', 'revenue', 'pending_identity', 'revenue_30d', 'paid_boosts'];
+    const keys = ['users', 'new_users_7d', 'organizers', 'pending_organizers', 'events', 'upcoming_events', 'featured_events', 'participants', 'comments', 'chat_messages', 'reports', 'pending_boosts', 'revenue', 'pending_identity', 'revenue_30d', 'paid_boosts', 'pending_purchases', 'pro_organizers'];
     res.json(Object.fromEntries(keys.map((k, i) => [k, all[i]])));
   });
 
   router.get('/users', async (_req, res) => {
     res.json(await db.all(
-          `SELECT u.id, u.pseudo, u.phone, u.real_name, u.verified, u.account_type, u.role, u.created_at, u.suspended_until,
+          `SELECT u.id, u.pseudo, u.phone, u.real_name, u.verified, u.account_type, u.role, u.created_at, u.suspended_until, u.pro_until, u.poster_credits,
             (SELECT COUNT(*) FROM events WHERE reporter_email = u.id) AS events_count,
             (SELECT COUNT(*) FROM participants WHERE user_email = u.id) AS going_count
           FROM users u ORDER BY u.created_at DESC`,
@@ -381,10 +472,7 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
     const status = req.body?.status;
     if (status !== 'approved' && status !== 'refused') return res.status(400).json({ error: 'Statut invalide.' });
     const id = Number(req.params.id);
-    const b = await db.get<{ event_id: number; user_id: string; offer: string; days: number; status: string; city: string | null; name: string; date: string; time: string | null; location: string }>(
-      'SELECT b.event_id, b.user_id, b.offer, b.days, b.status, b.city, e.name, e.date, e.time, e.location FROM boosts b JOIN events e ON e.id = b.event_id WHERE b.id = ?',
-      id,
-    );
+    const b = await db.get<BoostRow & { status: string }>(BOOST_ROW, id);
     if (!b) return res.status(404).json({ error: 'Promotion introuvable.' });
     if (b.status !== 'pending') return res.status(409).json({ error: 'Déjà traitée.' });
     await db.tx(async (t) => {
@@ -395,13 +483,47 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
         await notify(t, { user_id: b.user_id, event_id: b.event_id, title: `Promotion non activée pour « ${b.name} »`, body: "Le paiement n'a pas été retrouvé. Contacte l'équipe si tu as bien payé." });
         return;
       }
+      await applyBoost(t, b);
+    });
+    res.json({ success: true });
+  });
+
+  router.get('/purchases', async (_req, res) => {
+    res.json(await db.all(
+          `SELECT p.id, p.user_id, p.item, p.amount, p.status, p.created_at, u.pseudo, u.phone, u.pro_until, u.poster_credits
+          FROM purchases p JOIN users u ON u.id = p.user_id ORDER BY (p.status = 'pending') DESC, p.id DESC LIMIT 200`,
+    ));
+  });
+
+  // Payment found: Pro adds 30 days (and the month's included alert), posters add credits.
+  router.post('/purchases/:id', async (req, res) => {
+    const status = req.body?.status;
+    if (status !== 'approved' && status !== 'refused') return res.status(400).json({ error: 'Statut invalide.' });
+    const id = Number(req.params.id);
+    const p = await db.get<{ user_id: string; item: string; status: string }>('SELECT user_id, item, status FROM purchases WHERE id = ?', id);
+    if (!p) return res.status(404).json({ error: 'Achat introuvable.' });
+    if (p.status !== 'pending') return res.status(409).json({ error: 'Déjà traité.' });
+    const item = Object.hasOwn(PURCHASES, p.item) ? PURCHASES[p.item as PurchaseKey] : null;
+    await db.tx(async (t) => {
+      const done = await t.run("UPDATE purchases SET status = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'", status, id);
+      if (!done.changes) return;
+      if (status === 'refused' || !item) {
+        await notify(t, { user_id: p.user_id, title: `${item?.label ?? 'Achat'} : paiement non retrouvé`, body: "Contacte l'équipe si tu as bien payé, avec la référence du paiement." });
+        return;
+      }
       const now = Date.now();
-      await t.run('UPDATE events SET featured_until = CASE WHEN COALESCE(featured_until, 0) > ? THEN featured_until ELSE ? END + ? WHERE id = ?', now, now, b.days * DAY, b.event_id);
-      await notify(t, { user_id: b.user_id, event_id: b.event_id, title: `« ${b.name} » est épinglé 📌`, body: `Il est en haut de l'accueil pendant ${b.days} jours.` });
-      // « Épinglé + Alerte »: everyone in the town hears about it.
-      if (b.offer === 'boost_alert' || b.offer === 'boost_banner') {
-        const when = new Date(`${b.date}T00:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) + (b.time ? ` à ${b.time.slice(0, 5).replace(':', 'h')}` : '');
-        await notify(t, { city: b.city, event_id: b.event_id, title: `📌 ${b.name}`, body: `${when} · ${b.location}` });
+      if (item.days) {
+        await t.run(
+          'UPDATE users SET pro_until = CASE WHEN COALESCE(pro_until, 0) > ? THEN pro_until ELSE ? END + ?, alert_credits = alert_credits + 1 WHERE id = ?',
+          now,
+          now,
+          item.days * DAY,
+          p.user_id,
+        );
+        await notify(t, { user_id: p.user_id, title: 'Tu es Organisateur Pro ⭐', body: 'Événements et affiches illimités, et un « Épinglé + Alerte » offert ce mois-ci.' });
+      } else {
+        await t.run('UPDATE users SET poster_credits = poster_credits + ? WHERE id = ?', item.posters, p.user_id);
+        await notify(t, { user_id: p.user_id, title: item.posters > 1 ? `${item.posters} affiches ajoutées 🎨` : '1 affiche ajoutée 🎨', body: "Crée-les depuis « Mes événements », dans l'espace organisateur." });
       }
     });
     res.json({ success: true });

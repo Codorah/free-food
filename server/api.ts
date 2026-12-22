@@ -3,7 +3,8 @@ import express from 'express';
 import multer from 'multer';
 import './async-errors.js';
 import { createAuth } from './auth.js';
-import { type AdminConfig, BANNER_DESIGN_PRICE, OFFERS, createAdminRouter, createOrganizerRouter } from './dashboards.js';
+import { type AdminConfig, OFFERS, createAdminRouter, createOrganizerRouter } from './dashboards.js';
+import { limitMessage, planUser, plansInfo, upcomingCount, upcomingLimit } from './plans.js';
 import type { Db } from './db.js';
 import { registerCommunity, reportTarget, withReactions } from './community.js';
 import { defaultPhotos, imageExtension, type PhotoStore } from './photos.js';
@@ -149,6 +150,11 @@ export async function registerApi(
     if ('error' in check) return res.status(400).json({ error: check.error });
     const { name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url } = check.value;
     const r = check.value;
+    const u = await planUser(db, req.userId!);
+    // « Sur inscription » sends people to an outside link: only validated organizers may ask for it.
+    if (r.registration_required && u?.role !== 'organizer') return res.status(403).json({ error: 'Les événements sur inscription sont réservés aux organisateurs vérifiés.' });
+    const limit = upcomingLimit(u);
+    if (limit !== null && (await upcomingCount(db, req.userId!)) >= limit) return res.status(409).json({ error: limitMessage(u, limit), limit });
     try {
       const id = await db.insert(
         `INSERT INTO events (name, location, latitude, longitude, date, time, type, food_certainty, description, poster_url, reporter_email,
@@ -213,7 +219,7 @@ export async function registerApi(
       n('SELECT COUNT(*) AS n FROM events WHERE date >= ?', today),
     ]);
     res.setHeader('Cache-Control', 'public, max-age=300');
-    res.json({ members, organizers, upcoming_events: upcoming, offers: OFFERS, banner_design_price: BANNER_DESIGN_PRICE });
+    res.json({ members, organizers, upcoming_events: upcoming, offers: OFFERS, ...plansInfo() });
   });
 
   // The bell: my notifications, my town's alerts and the team's announcements.

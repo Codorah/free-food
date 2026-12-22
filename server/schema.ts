@@ -115,6 +115,15 @@ const SQLITE_SCHEMA = `
     body TEXT,
     created_at INTEGER NOT NULL
   );
+  CREATE TABLE IF NOT EXISTS purchases (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL,
+    item TEXT NOT NULL,
+    amount INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    decided_at DATETIME
+  );
   CREATE TABLE IF NOT EXISTS admin_sessions (
     token_hash TEXT PRIMARY KEY,
     expires_at INTEGER NOT NULL
@@ -140,6 +149,11 @@ const LATER_COLUMNS: [table: string, column: string, definition: string][] = [
   ['events', 'registration_info', 'TEXT'],
   ['events', 'registration_deadline', 'TEXT'],
   ['boosts', 'city', 'TEXT'],
+  ['boosts', 'posters', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'pro_until', 'INTEGER'],
+  ['users', 'poster_credits', 'INTEGER NOT NULL DEFAULT 1'],
+  ['users', 'alert_credits', 'INTEGER NOT NULL DEFAULT 0'],
+  ['events', 'studio_poster', 'INTEGER NOT NULL DEFAULT 0'],
 ];
 
 export async function ensureSchema(db: Db): Promise<void> {

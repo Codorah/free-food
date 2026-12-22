@@ -135,8 +135,10 @@ test('organizer: request → admin approves → boost own event → admin valida
   // The alert needs the town that will hear about it.
   const noTown = await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost_alert' }, alice);
   assert.equal(noTown.status, 400);
-  const boost = await (await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost_alert', city: 'kara', with_design: true }, alice)).json();
-  assert.equal(boost.amount, 4000 + 3000);
+  // « + 1 affiche » costs 500 F more, and the poster credit arrives with the validation.
+  const boost = await (await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost_alert', city: 'kara', with_poster: true }, alice)).json();
+  assert.equal(boost.amount, 4000 + 500);
+  assert.equal(boost.posters, 1);
   assert.equal(boost.days, 7);
   assert.equal(boost.city, 'kara');
   assert.equal(boost.status, 'pending');
@@ -147,8 +149,10 @@ test('organizer: request → admin approves → boost own event → admin valida
   const list = await (await send('GET', '/api/events')).json();
   assert.equal(list.find((e: { id: number }) => e.id === eventId).featured, 1);
   const stats = await (await send('GET', '/api/admin/stats', undefined, admin)).json();
-  assert.equal(stats.revenue, 7000);
-  assert.equal(stats.revenue_30d, 7000);
+  assert.equal(stats.revenue, 4500);
+  assert.equal(stats.revenue_30d, 4500);
+  me = await (await send('GET', '/api/organizer/me', undefined, alice)).json();
+  assert.equal(me.plan.poster_credits, 2, 'the free first poster + the one bought with the pin');
 
   // The bell: Alice hears that her event is pinned; Kara hears about the event, Lomé doesn't.
   const mine = await (await send('GET', '/api/notifications?city=lome', undefined, alice)).json();
@@ -208,6 +212,8 @@ test('signup as an event organizer creates the request automatically', async () 
 });
 
 test('organizer: cancel one of my own events, never someone else’s', async () => {
+  const host = await signup('95000030', 'Hote');
+  const bob = host.cookie;
   const { id } = await (await send('POST', '/api/events', event('Annulé'), bob)).json();
   await send('POST', `/api/events/${id}/join`, undefined, alice);
   await send('POST', `/api/events/${id}/comments`, { content: 'On vient !' }, alice);
@@ -260,10 +266,101 @@ test('community stats: real counts for the offers page', async () => {
   assert.equal(typeof s.upcoming_events, 'number');
 });
 
+/** A new account, made organizer by the admin. */
+async function organizer(phone: string, pseudo: string) {
+  const u = await signup(phone, pseudo);
+  assert.equal((await send('PATCH', `/api/admin/users/${u.id}`, { organizer: true }, admin)).status, 200);
+  return u;
+}
+
 test('organizer: new poster for my own event only, and only one of our photos', async () => {
-  const { id } = await (await send('POST', '/api/events', event('Avec affiche'), bob)).json();
+  const { cookie: host } = await organizer('95000031', 'Affichiste');
+  const { id } = await (await send('POST', '/api/events', event('Avec affiche'), host)).json();
   assert.equal((await send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: '/uploads/123-abc.jpg' }, alice)).status, 404);
-  assert.equal((await send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: 'https://evil.example/x.jpg' }, bob)).status, 400);
-  assert.equal((await send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: '/uploads/123-abc.jpg' }, bob)).status, 200);
+  assert.equal((await send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: 'https://evil.example/x.jpg' }, host)).status, 400);
+  assert.equal((await send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: '/uploads/123-abc.jpg' }, host)).status, 200);
   assert.equal((await (await send('GET', `/api/events/${id}`)).json()).poster_url, '/uploads/123-abc.jpg');
+});
+
+test('posters: the first is offered, redoing it is free, then 1 poster or a pack validated by the admin', async () => {
+  const { cookie: host } = await organizer('95000032', 'Graphiste');
+  const plan = async () => (await (await send('GET', '/api/organizer/me', undefined, host)).json()).plan;
+  assert.equal((await plan()).poster_credits, 1);
+  const { id: first } = await (await send('POST', '/api/events', event('Affiche 1'), host)).json();
+  const { id: second } = await (await send('POST', '/api/events', event('Affiche 2'), host)).json();
+  const put = (id: number, url = '/uploads/1-a.jpg') => send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: url }, host);
+  assert.equal((await put(first)).status, 200);
+  assert.equal((await plan()).poster_credits, 0);
+  assert.equal((await put(first, '/uploads/2-b.jpg')).status, 200, 'changing the poster of the same event is free');
+  const none = await put(second);
+  assert.equal(none.status, 402);
+  assert.match((await none.json()).error, /500 F/);
+
+  assert.equal((await send('POST', '/api/organizer/purchases', { item: 'tout' }, host)).status, 400);
+  assert.equal((await send('POST', '/api/organizer/purchases', { item: 'poster_pack' }, bob)).status, 403, 'members do not buy posters');
+  const buy = await (await send('POST', '/api/organizer/purchases', { item: 'poster_pack' }, host)).json();
+  assert.equal(buy.amount, 2000);
+  assert.equal((await send('POST', '/api/organizer/purchases', { item: 'poster_pack' }, host)).status, 409, 'one waiting payment per item');
+  const list = await (await send('GET', '/api/admin/purchases', undefined, admin)).json();
+  assert.equal(list[0].item, 'poster_pack');
+  assert.equal((await send('POST', `/api/admin/purchases/${buy.id}`, { status: 'approved' }, admin)).status, 200);
+  assert.equal((await send('POST', `/api/admin/purchases/${buy.id}`, { status: 'approved' }, admin)).status, 409);
+  assert.equal((await plan()).poster_credits, 5);
+  assert.equal((await put(second)).status, 200);
+  assert.equal((await plan()).poster_credits, 4);
+  const mine = await (await send('GET', '/api/notifications?city=lome', undefined, host)).json();
+  assert.ok(mine.some((n: { title: string }) => /5 affiches/.test(n.title)));
+});
+
+test('members: 2 upcoming meals at a time, never « sur inscription »', async () => {
+  const { cookie: member } = await signup('95000033', 'Jeune');
+  assert.equal((await send('POST', '/api/events', event('Repas 1'), member)).status, 200);
+  const { id } = await (await send('POST', '/api/events', event('Repas 2'), member)).json();
+  const third = await send('POST', '/api/events', event('Repas 3'), member);
+  assert.equal(third.status, 409);
+  assert.match((await third.json()).error, /2 repas repérés/);
+  // Deleting one of them frees a place.
+  assert.equal((await send('DELETE', `/api/organizer/events/${id}`, undefined, member)).status, 200);
+  assert.equal((await send('POST', '/api/events', event('Repas 3'), member)).status, 200);
+  await send('DELETE', `/api/organizer/events/${id}`, undefined, member);
+  const signupLink = await send('POST', '/api/events', { ...event('Sur inscription'), registration_required: true, registration_url: 'https://forms.gle/x' }, member);
+  assert.equal(signupLink.status, 403);
+});
+
+test('organizers: 3 upcoming for free, Pro = unlimited + one « Épinglé + Alerte » included', async () => {
+  const { cookie: host, id: hostId } = await organizer('95000034', 'Promo');
+  for (const n of [1, 2, 3]) assert.equal((await send('POST', '/api/events', event(`Soirée ${n}`), host)).status, 200);
+  const fourth = await send('POST', '/api/events', event('Soirée 4'), host);
+  assert.equal(fourth.status, 409);
+  assert.match((await fourth.json()).error, /Organisateur Pro/);
+  let me = await (await send('GET', '/api/organizer/me', undefined, host)).json();
+  assert.deepEqual([me.plan.pro, me.plan.upcoming, me.plan.upcoming_limit], [false, 3, 3]);
+
+  const pro = await (await send('POST', '/api/organizer/purchases', { item: 'pro' }, host)).json();
+  assert.equal(pro.amount, 10000);
+  assert.equal((await send('POST', `/api/admin/purchases/${pro.id}`, { status: 'approved' }, admin)).status, 200);
+  me = await (await send('GET', '/api/organizer/me', undefined, host)).json();
+  assert.equal(me.plan.pro, true);
+  assert.equal(me.plan.upcoming_limit, null);
+  assert.equal(me.plan.alert_credits, 1);
+  assert.ok(me.plan.pro_until > Date.now() + 29 * 86_400_000);
+  const { id: fourthId } = await (await send('POST', '/api/events', event('Soirée 4'), host)).json();
+  assert.ok(fourthId);
+
+  // The included alert goes live at once, free.
+  const included = await (await send('POST', '/api/organizer/boosts', { event_id: fourthId, offer: 'boost_alert', city: 'sokode', with_poster: true }, host)).json();
+  assert.deepEqual([included.status, included.amount, included.included], ['approved', 0, true]);
+  assert.equal((await (await send('GET', '/api/events')).json()).find((e: { id: number }) => e.id === fourthId).featured, 1);
+  assert.ok((await (await send('GET', '/api/notifications?city=sokode')).json()).some((n: { title: string }) => n.title === '📌 Soirée 4'));
+  // The next one is paid again (and Pro needs no « + 1 affiche »).
+  const { id: other } = await (await send('POST', '/api/events', event('Soirée 5'), host)).json();
+  const paid = await (await send('POST', '/api/organizer/boosts', { event_id: other, offer: 'boost_alert', city: 'sokode', with_poster: true }, host)).json();
+  assert.deepEqual([paid.status, paid.amount, paid.posters], ['pending', 4000, 0]);
+  // Pro: posters without credits.
+  me = await (await send('GET', '/api/organizer/me', undefined, host)).json();
+  for (const e of me.events.slice(0, 3)) assert.equal((await send('PATCH', `/api/organizer/events/${e.id}/poster`, { poster_url: '/uploads/9-z.jpg' }, host)).status, 200);
+  const stats = await (await send('GET', '/api/admin/stats', undefined, admin)).json();
+  assert.ok(stats.pro_organizers >= 1);
+  assert.equal(stats.pending_purchases, 0);
+  assert.ok((await (await send('GET', '/api/admin/users', undefined, admin)).json()).find((u: { id: string }) => u.id === hostId).pro_until > Date.now());
 });
