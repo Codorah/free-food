@@ -106,6 +106,15 @@ const SQLITE_SCHEMA = `
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
     decided_at INTEGER
   );
+  CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT,
+    city TEXT,
+    event_id INTEGER,
+    title TEXT NOT NULL,
+    body TEXT,
+    created_at INTEGER NOT NULL
+  );
   CREATE TABLE IF NOT EXISTS admin_sessions (
     token_hash TEXT PRIMARY KEY,
     expires_at INTEGER NOT NULL
@@ -130,6 +139,7 @@ const LATER_COLUMNS: [table: string, column: string, definition: string][] = [
   ['events', 'registration_url', 'TEXT'],
   ['events', 'registration_info', 'TEXT'],
   ['events', 'registration_deadline', 'TEXT'],
+  ['boosts', 'city', 'TEXT'],
 ];
 
 export async function ensureSchema(db: Db): Promise<void> {
@@ -148,6 +158,7 @@ export async function ensureSchema(db: Db): Promise<void> {
     if (!cols.some((c) => c.name === column)) await db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
   }
   await db.exec('CREATE INDEX IF NOT EXISTS reports_target_idx ON reports (target_type, target_id)');
+  await db.exec('CREATE INDEX IF NOT EXISTS notifications_recent_idx ON notifications (created_at)');
   // « J'y vais » once per person and event, even after a double tap.
   await db.exec('DELETE FROM participants WHERE id NOT IN (SELECT MIN(id) FROM participants GROUP BY event_id, user_email)');
   await db.exec('CREATE UNIQUE INDEX IF NOT EXISTS participants_once ON participants (event_id, user_email)');

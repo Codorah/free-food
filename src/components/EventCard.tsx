@@ -1,4 +1,4 @@
-import { BadgeCheck, ClipboardList, Clock, MapPin, Star } from 'lucide-react';
+import { BadgeCheck, ClipboardList, Clock, MapPin, Pin, Star } from 'lucide-react';
 import { whereLabel } from '../lib/cities';
 import { categoryOf, eventImage, formatWhen, type Coords, type EventSummary } from '../lib/events';
 import { AvatarStack, CertaintyLabel, Tag, cx } from './ui';
@@ -12,12 +12,15 @@ export default function EventCard({
   from,
   onOpen,
   headingLevel = 2,
+  pinned = false,
 }: {
   event: EventSummary;
   from: Coords;
   onOpen: (id: number) => void;
   /** Level of the card title, so it nests under the section headings around it. */
   headingLevel?: 2 | 3 | 4;
+  /** Paid « Épinglé » card at the top of the home page: green, impossible to miss. */
+  pinned?: boolean;
 }) {
   const Title = `h${headingLevel}` as const;
   const cat = categoryOf(event.type);
@@ -28,7 +31,10 @@ export default function EventCard({
     <button
       type="button"
       onClick={() => onOpen(event.id)}
-      className="text-left w-full bg-surface-container-lowest rounded-xl p-gutter-md shadow-card border border-surface-container flex flex-col gap-gutter-md active:scale-[0.99] transition duration-120 ease-state hover:shadow-float"
+      className={cx(
+        'text-left w-full rounded-xl p-gutter-md shadow-card flex flex-col gap-gutter-md active:scale-[0.99] transition duration-120 ease-state hover:shadow-float',
+        pinned ? 'bg-[#effaf2] border-2 border-success' : 'bg-surface-container-lowest border border-surface-container',
+      )}
     >
       <div className="relative w-full h-44 rounded-md overflow-hidden bg-surface-container">
         <img src={eventImage(event)} alt="" loading="lazy" className="w-full h-full object-cover" />
@@ -44,10 +50,17 @@ export default function EventCard({
             </Tag>
           )}
         </div>
-        {Boolean(Number(event.featured)) && (
-          <Tag className="absolute bottom-gutter-sm left-gutter-sm bg-primary text-on-primary">
-            <Star size={14} aria-hidden />À la une
+        {pinned ? (
+          <Tag tone="green" className="absolute bottom-gutter-sm left-gutter-sm">
+            <Pin size={14} aria-hidden />
+            Épinglé
           </Tag>
+        ) : (
+          Boolean(Number(event.featured)) && (
+            <Tag className="absolute bottom-gutter-sm left-gutter-sm bg-primary text-on-primary">
+              <Star size={14} aria-hidden />À la une
+            </Tag>
+          )
         )}
         {Boolean(Number(event.registration_required)) && (
           <Tag tone="white" className="absolute bottom-gutter-sm right-gutter-sm">
@@ -75,7 +88,7 @@ export default function EventCard({
         </p>
       </div>
 
-      <div className="flex items-center justify-between px-gutter-xs pt-gutter-sm border-t border-surface-container">
+      <div className={cx('flex items-center justify-between px-gutter-xs pt-gutter-sm border-t', pinned ? 'border-success/25' : 'border-surface-container')}>
         <span className="flex items-center gap-gutter-sm">
           <AvatarStack count={going} size={26} />
           <span className={cx('font-label text-label-md tabular-nums', going ? 'text-primary' : 'text-on-surface-variant')}>{goingLabel(going)}</span>

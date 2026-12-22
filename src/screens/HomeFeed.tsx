@@ -1,12 +1,12 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
-import { Bell, Briefcase, ChevronDown, ClipboardList, Clock, Loader2, MapPin, MessageCircle, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
-import toast from 'react-hot-toast';
+import { Bell, Briefcase, ChevronDown, ClipboardList, Clock, Loader2, MapPin, MessageCircle, Pin, Plus, Search, SearchX, SlidersHorizontal, UtensilsCrossed, WifiOff } from 'lucide-react';
 import AdSlot from '../components/AdSlot';
 import EventCard from '../components/EventCard';
 import { Chip, EmptyState, IconButton, PrimaryButton, SkeletonCard, Tag, cx } from '../components/ui';
 import { useEvents } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { lastSeenChatId, unreadCount, useChatMessages } from '../lib/chat';
+import { lastSeenNotification, unreadNotifications, useNotifications } from '../lib/notifications';
 import { MY_ID } from '../lib/me';
 import {
   CATEGORIES,
@@ -44,6 +44,18 @@ function useUnreadChat(): number {
     return () => window.removeEventListener('midounu:chat-seen', sync);
   }, []);
   return unreadCount(data, seen, MY_ID);
+}
+
+/** New notifications (mine, my town's alerts, the team's announcements) since the bell was last opened. */
+function useUnreadNotifications(city: string): number {
+  const { data } = useNotifications(city);
+  const [seen, setSeen] = useState(lastSeenNotification);
+  useEffect(() => {
+    const sync = () => setSeen(lastSeenNotification());
+    window.addEventListener('midounu:notif-seen', sync);
+    return () => window.removeEventListener('midounu:notif-seen', sync);
+  }, []);
+  return unreadNotifications(data, seen);
 }
 
 /** Quick category chips share the `types` filter with the Filters sheet. */
@@ -137,22 +149,30 @@ export default function HomeFeed({
   onOpenChat,
   onOpenOrganizer,
   onOpenCity,
-}: FeedProps & { onShare: () => void; onOpenChat: () => void; onOpenOrganizer: () => void; onOpenCity: () => void }) {
+  onOpenNotifications,
+  onOpenOffers,
+}: FeedProps & { onShare: () => void; onOpenChat: () => void; onOpenOrganizer: () => void; onOpenCity: () => void; onOpenNotifications: () => void; onOpenOffers: () => void }) {
   const { user } = useAuth();
   const isOrganizer = Boolean(user && (user.organizer || user.account_type === 'organizer'));
   const { data: events, isLoading, isError, refetch } = useEvents();
   const unread = useUnreadChat();
   const loc = useLocation();
+  const unreadBell = useUnreadNotifications(loc.city.id);
   const now = useNow();
   const visible = useMemo(() => applyFilters(events ?? [], filters, loc.coords, now), [events, filters, loc.coords, now]);
   const nActive = activeFilterCount(filters);
+  // Paid « Épinglé » events go first, in green, and are not repeated in the days below.
+  const pinned = useMemo(() => visible.filter((e) => Boolean(Number(e.featured))), [visible]);
   const { today, later } = useMemo(() => {
-    const split = splitFeed(visible, now);
+    const split = splitFeed(
+      visible.filter((e) => !Number(e.featured)),
+      now,
+    );
     return { today: rankToday(split.today, now), later: split.later };
   }, [visible, now]);
   const laterCount = later.reduce((n, g) => n + g.items.length, 0);
-  // Boosted events still to come, shown in the ad slots in turn.
-  const featured = useMemo(() => [...today, ...later.flatMap((g) => g.items)].filter((e) => Boolean(Number(e.featured))), [today, later]);
+  // The pinned events also take the « À la une » slots of the list, in turn.
+  const featured = pinned;
 
   return (
     <div className="flex flex-col min-h-full">
@@ -178,7 +198,12 @@ export default function HomeFeed({
               badge={unread ? Math.min(unread, 99) : undefined}
               onClick={onOpenChat}
             />
-            <IconButton label="Notifications" icon={Bell} onClick={() => toast('Les notifications arrivent bientôt 🔔')} />
+            <IconButton
+              label={unreadBell ? `Notifications, ${unreadBell} nouvelle${unreadBell > 1 ? 's' : ''}` : 'Notifications'}
+              icon={Bell}
+              badge={unreadBell ? Math.min(unreadBell, 99) : undefined}
+              onClick={onOpenNotifications}
+            />
             <IconButton label="Filtres" icon={SlidersHorizontal} badge={nActive || undefined} onClick={onOpenFilters} />
           </div>
         </div>
@@ -267,6 +292,17 @@ export default function HomeFeed({
           )
         ) : (
           <>
+            {pinned.length > 0 && (
+              <section aria-labelledby="pinned-title" className="flex flex-col gap-gutter-md">
+                <h2 id="pinned-title" className="flex items-center gap-gutter-xs font-title text-title-lg text-on-surface">
+                  <Pin size={18} className="text-success" aria-hidden />
+                  Épinglés
+                </h2>
+                {pinned.map((e) => (
+                  <EventCard key={e.id} event={e} from={loc.coords} onOpen={onOpenEvent} headingLevel={3} pinned />
+                ))}
+              </section>
+            )}
             {today.length > 0 && (
               <section aria-labelledby="now-title" className="flex flex-col gap-gutter-md">
                 <div className="flex items-baseline justify-between">
@@ -302,6 +338,7 @@ export default function HomeFeed({
                               event={featured.length ? featured[((start + i + 1) / AD_EVERY - 1) % featured.length] : undefined}
                               from={loc.coords}
                               onOpen={onOpenEvent}
+                              onOpenOffers={onOpenOffers}
                             />
                           )}
                         </Fragment>

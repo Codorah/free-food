@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   BadgeCheck,
   Ban,
+  Bell,
   Briefcase,
   CalendarDays,
   Check,
@@ -27,6 +28,8 @@ import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../compone
 import { request } from '../lib/api';
 import { useSubPages } from '../lib/subPages';
 import { REFUSE_REASONS, docLabel } from '../lib/identity';
+import { CITIES } from '../lib/cities';
+import { ADMIN_POWERS } from '../lib/offers';
 
 /* ---------- API ---------- */
 
@@ -47,6 +50,16 @@ interface Stats {
   pending_boosts: number;
   revenue: number;
   pending_identity: number;
+  revenue_30d: number;
+  paid_boosts: number;
+}
+interface Announcement {
+  id: number;
+  title: string;
+  body: string | null;
+  city: string | null;
+  event_id: number | null;
+  created_at: number;
 }
 interface AdminUser {
   id: string;
@@ -121,14 +134,17 @@ interface Boost {
   amount: number;
   days: number;
   status: string;
+  city: string | null;
   created_at: string;
   event_name: string;
+  event_date: string;
   pseudo: string;
   phone: string;
 }
 
-const OFFER_LABEL: Record<string, string> = { boost: 'Boost simple', boost_banner: 'Boost + Bannière' };
+const OFFER_LABEL: Record<string, string> = { boost: 'Épinglé', boost_alert: 'Épinglé + Alerte', boost_banner: 'Boost + Bannière (ancienne offre)' };
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
+const cityName = (id: string | null) => (id ? (CITIES.find((c) => c.id === id)?.name ?? id) : 'Tout le Togo');
 const day = (s: string) => new Date(s.includes('T') || s.includes('Z') ? s : s.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
 function useAdmin<T>(path: string) {
@@ -195,7 +211,7 @@ function Overview({ go }: { go: (t: TabId) => void }) {
     { label: 'Organisateurs validés', value: data.organizers, tab: 'organizers' },
     { label: 'Demandes organisateur', value: data.pending_organizers, tab: 'organizers', alert: data.pending_organizers > 0 },
     { label: 'Promotions à valider', value: data.pending_boosts, tab: 'boosts', alert: data.pending_boosts > 0 },
-    { label: 'Revenus validés', value: fcfa(data.revenue), tab: 'boosts' },
+    { label: 'Revenus validés', value: fcfa(data.revenue), hint: `${fcfa(data.revenue_30d)} ces 30 jours · ${data.paid_boosts} épinglage${data.paid_boosts > 1 ? 's' : ''}`, tab: 'boosts' },
     { label: 'Événements', value: data.events, hint: `${data.upcoming_events} à venir · ${data.featured_events} à la une`, tab: 'events' },
     { label: 'Signalements', value: data.reports, tab: 'reports', alert: data.reports > 0 },
     { label: 'Identités à vérifier', value: data.pending_identity, tab: 'identity', alert: data.pending_identity > 0 },
@@ -340,18 +356,19 @@ function Boosts() {
             <Status status={b.status} />
           </div>
           <p className="font-body text-body-md text-on-surface">
-            « {b.event_name} » · {b.days} jours · référence <strong>BOOST-{b.id}</strong>
+            « {b.event_name} » ({eventDay(b.event_date, null)}) · {b.days} jours · référence <strong>BOOST-{b.id}</strong>
           </p>
+          {b.city && <p className="font-body text-body-md text-success">Alerte envoyée à {cityName(b.city)} à l'activation</p>}
           <p className="font-body text-body-md text-on-surface-variant">
             {b.pseudo} · <a className="text-primary underline" href={`tel:${b.phone}`}>{b.phone}</a> · {day(b.created_at)}
           </p>
           {b.status === 'pending' && (
             <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
-              <SmallButton tone="good" icon={Check} onClick={() => act.mutate({ path: `boosts/${b.id}`, init: json({ status: 'approved' }), done: 'Paiement validé, événement à la une' })}>
+              <SmallButton tone="good" icon={Check} onClick={() => act.mutate({ path: `boosts/${b.id}`, init: json({ status: 'approved' }), done: 'Paiement validé : événement épinglé' })}>
                 Paiement reçu : activer
               </SmallButton>
-              <SmallButton tone="bad" icon={X} onClick={() => act.mutate({ path: `boosts/${b.id}`, init: json({ status: 'refused' }), done: 'Promotion refusée' })}>
-                Refuser
+              <SmallButton tone="bad" icon={X} onClick={() => act.mutate({ path: `boosts/${b.id}`, init: json({ status: 'refused' }), done: 'Non activée, l’organisateur est prévenu' })}>
+                Paiement introuvable
               </SmallButton>
             </div>
           )}
@@ -558,18 +575,101 @@ function SearchBox({ value, onChange, placeholder }: { value: string; onChange: 
   );
 }
 
+/** Send a notification to one town or to all of Togo; see what was sent. */
+function Announcements() {
+  const { data, error } = useAdmin<Announcement[]>('notifications');
+  const act = useAction();
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [city, setCity] = useState('');
+  const [eventId, setEventId] = useState('');
+  const field = 'w-full min-h-[48px] px-gutter-md rounded-md bg-surface-container-lowest border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
+  const send = (e: React.FormEvent) => {
+    e.preventDefault();
+    const where = cityName(city || null);
+    if (!confirm(`Envoyer « ${title.trim()} » à ${where === 'Tout le Togo' ? 'tout le Togo' : where} ?`)) return;
+    act.mutate(
+      { path: 'notifications', init: json({ title, body, city: city || null, event_id: eventId ? Number(eventId) : null }), done: `Annonce envoyée (${where})` },
+      {
+        onSuccess: () => {
+          setTitle('');
+          setBody('');
+          setEventId('');
+        },
+      },
+    );
+  };
+  return (
+    <div className="flex flex-col gap-gutter-lg">
+      <form onSubmit={send} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-md')}>
+        <p className="font-body text-body-sm text-on-surface-variant">L'annonce apparaît dans la cloche des membres. À garder pour l'important : un grand repas, une nouveauté, une alerte arnaque.</p>
+        <label className="flex flex-col gap-gutter-xs font-label text-label-md text-on-surface">
+          Titre
+          <input value={title} onChange={(e) => setTitle(e.target.value)} required minLength={3} maxLength={120} placeholder="Ex. Grand repas de Noël à Bè ce samedi" className={field} />
+        </label>
+        <label className="flex flex-col gap-gutter-xs font-label text-label-md text-on-surface">
+          Message (facultatif)
+          <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={300} rows={3} className={cx(field, 'py-gutter-sm')} />
+        </label>
+        <div className="grid grid-cols-2 gap-gutter-md">
+          <label className="flex flex-col gap-gutter-xs font-label text-label-md text-on-surface">
+            Pour
+            <select value={city} onChange={(e) => setCity(e.target.value)} className={field}>
+              <option value="">Tout le Togo</option>
+              {CITIES.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="flex flex-col gap-gutter-xs font-label text-label-md text-on-surface">
+            N° d'événement (facultatif)
+            <input value={eventId} onChange={(e) => setEventId(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="Ex. 12" className={field} />
+          </label>
+        </div>
+        <PrimaryButton type="submit" icon={Megaphone} loading={act.isPending} disabled={act.isPending || title.trim().length < 3}>
+          Envoyer l'annonce
+        </PrimaryButton>
+      </form>
+      <section className="flex flex-col gap-gutter-sm">
+        <h2 className="font-label text-label-lg text-on-surface-variant uppercase tracking-wide">Déjà envoyées</h2>
+        {!data ? (
+          <Loading error={error} />
+        ) : !data.length ? (
+          <Empty text="Aucune annonce pour le moment." />
+        ) : (
+          <ul className="flex flex-col gap-gutter-sm">
+            {data.map((n) => (
+              <li key={n.id} className={cx(card, 'p-gutter-md flex flex-col gap-0.5')}>
+                <span className="font-title text-title-md text-on-surface">{n.title}</span>
+                {n.body && <span className="font-body text-body-sm text-on-surface-variant">{n.body}</span>}
+                <span className="font-body text-body-sm text-on-surface-variant">
+                  {cityName(n.city)} · {new Date(Number(n.created_at)).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                  {n.event_id ? ` · événement n° ${n.event_id}` : ''}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
 /* ---------- Shell ---------- */
 
-type TabId = 'overview' | 'identity' | 'organizers' | 'boosts' | 'reports' | 'events' | 'users';
+type TabId = 'overview' | 'identity' | 'organizers' | 'boosts' | 'reports' | 'events' | 'users' | 'announcements';
 
 const SECTIONS: Record<TabId, { label: string; icon: LucideIcon }> = {
   overview: { label: 'Statistiques', icon: LayoutDashboard },
   identity: { label: 'Identités', icon: IdCard },
   organizers: { label: 'Organisateurs', icon: Briefcase },
-  boosts: { label: 'Promotions et paiements', icon: Megaphone },
+  boosts: { label: 'Épinglages et paiements', icon: Megaphone },
   reports: { label: 'Signalements', icon: Flag },
   events: { label: 'Événements', icon: CalendarDays },
   users: { label: 'Utilisateurs', icon: Users },
+  announcements: { label: 'Annonces', icon: Bell },
 };
 
 /** Start page: one vertical menu. Touch a line to go into that part; back comes out. */
@@ -598,6 +698,7 @@ function Dashboard({ email }: { email: string }) {
             {page === 'reports' && <Reports />}
             {page === 'events' && <Events />}
             {page === 'users' && <UsersTab />}
+            {page === 'announcements' && <Announcements />}
           </main>
         </div>
       </div>
@@ -641,8 +742,21 @@ function Dashboard({ email }: { email: string }) {
               {row('overview', stats ? `${stats.users} comptes · ${fcfa(stats.revenue)} encaissés` : 'Chiffres de l’app')}
               {row('events', stats ? `${stats.upcoming_events} à venir · ${stats.featured_events} à la une` : 'Mettre à la une, supprimer', { value: stats ? String(stats.events) : undefined })}
               {row('users', stats ? `+${stats.new_users_7d} cette semaine` : 'Vérifier, rendre organisateur', { value: stats ? String(stats.users) : undefined })}
+              {row('announcements', 'Prévenir une ville ou tout le Togo')}
             </Menu>
           </section>
+
+          <details className={cx(card, 'p-gutter-lg group')}>
+            <summary className="cursor-pointer font-title text-title-md text-on-surface min-h-[44px] flex items-center">Ce que tu peux faire ici</summary>
+            <ul className="mt-gutter-sm flex flex-col gap-gutter-xs font-body text-body-md text-on-surface-variant">
+              {ADMIN_POWERS.map((p) => (
+                <li key={p} className="flex items-start gap-gutter-sm">
+                  <Check size={16} className="text-primary shrink-0 mt-1" aria-hidden />
+                  {p}
+                </li>
+              ))}
+            </ul>
+          </details>
         </main>
       </div>
     </div>

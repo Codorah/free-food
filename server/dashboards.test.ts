@@ -132,9 +132,13 @@ test('organizer: request → admin approves → boost own event → admin valida
   const late = await send('POST', '/api/organizer/boosts', { event_id: pastEvent, offer: 'boost' }, alice);
   assert.equal(late.status, 409);
   assert.match((await late.json()).error, /déjà passé/);
-  const boost = await (await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost_banner' }, alice)).json();
-  assert.equal(boost.amount, 5000);
+  // The alert needs the town that will hear about it.
+  const noTown = await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost_alert' }, alice);
+  assert.equal(noTown.status, 400);
+  const boost = await (await send('POST', '/api/organizer/boosts', { event_id: eventId, offer: 'boost_alert', city: 'kara', with_design: true }, alice)).json();
+  assert.equal(boost.amount, 4000 + 3000);
   assert.equal(boost.days, 7);
+  assert.equal(boost.city, 'kara');
   assert.equal(boost.status, 'pending');
 
   const boosts = await (await send('GET', '/api/admin/boosts', undefined, admin)).json();
@@ -143,7 +147,32 @@ test('organizer: request → admin approves → boost own event → admin valida
   const list = await (await send('GET', '/api/events')).json();
   assert.equal(list.find((e: { id: number }) => e.id === eventId).featured, 1);
   const stats = await (await send('GET', '/api/admin/stats', undefined, admin)).json();
-  assert.equal(stats.revenue, 5000);
+  assert.equal(stats.revenue, 7000);
+  assert.equal(stats.revenue_30d, 7000);
+
+  // The bell: Alice hears that her event is pinned; Kara hears about the event, Lomé doesn't.
+  const mine = await (await send('GET', '/api/notifications?city=lome', undefined, alice)).json();
+  assert.ok(mine.some((n: { title: string; personal: number }) => /épinglé/.test(n.title) && n.personal));
+  assert.ok(mine.some((n: { title: string }) => /validée/.test(n.title)), 'organizer validation notified');
+  const kara = await (await send('GET', '/api/notifications?city=kara')).json();
+  assert.deepEqual(kara.map((n: { title: string }) => n.title), ['📌 Démo night']);
+  assert.equal(kara[0].event_id, eventId);
+  assert.equal((await (await send('GET', '/api/notifications?city=lome')).json()).length, 0);
+  // Someone else never sees Alice's personal notifications.
+  assert.equal((await (await send('GET', '/api/notifications?city=lome', undefined, bob)).json()).some((n: { personal: number }) => n.personal), false);
+});
+
+test('admin: announcement to one town or to everyone', async () => {
+  assert.equal((await send('POST', '/api/admin/notifications', { title: 'Hi' }, admin)).status, 400);
+  assert.equal((await send('POST', '/api/admin/notifications', { title: 'Pour tout le monde' }, alice)).status, 401);
+  assert.equal((await send('POST', '/api/admin/notifications', { title: 'Grand repas à Sokodé', city: 'sokode' }, admin)).status, 201);
+  assert.equal((await send('POST', '/api/admin/notifications', { title: 'Bonne année à tous', body: 'Merci la communauté' }, admin)).status, 201);
+  const sokode = (await (await send('GET', '/api/notifications?city=sokode')).json()).map((n: { title: string }) => n.title);
+  assert.ok(sokode.includes('Grand repas à Sokodé') && sokode.includes('Bonne année à tous'));
+  const kara = (await (await send('GET', '/api/notifications?city=kara')).json()).map((n: { title: string }) => n.title);
+  assert.ok(!kara.includes('Grand repas à Sokodé') && kara.includes('Bonne année à tous'));
+  const sent = await (await send('GET', '/api/admin/notifications', undefined, admin)).json();
+  assert.ok(sent.length >= 2);
 });
 
 test('admin: 5 wrong passwords → 429', async () => {
@@ -222,4 +251,11 @@ test('events: a date older than yesterday is refused', async () => {
   const res = await send('POST', '/api/events', event('Trop tard', isoDay(-3)), bob);
   assert.equal(res.status, 400);
   assert.match((await res.json()).error, /déjà passée/);
+});
+
+test('community stats: real counts for the offers page', async () => {
+  const s = await (await send('GET', '/api/community-stats')).json();
+  assert.ok(s.members >= 2);
+  assert.equal(typeof s.organizers, 'number');
+  assert.equal(typeof s.upcoming_events, 'number');
 });

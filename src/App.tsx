@@ -19,10 +19,20 @@ import Onboarding from './screens/Onboarding';
 import OrganizerSpace from './screens/OrganizerSpace';
 import Profile from './screens/Profile';
 import RulesScreen from './screens/RulesScreen';
+import NotificationsSheet from './screens/NotificationsSheet';
+import OffersScreen from './screens/OffersScreen';
 import { stepsToLeave, useSubPages } from './lib/subPages';
 
 /** Screens shown on top of a tab. Mirrored in browser history so the phone's back button closes them. */
-type Overlay = { kind: 'detail'; id: number } | { kind: 'filters' } | { kind: 'chat' } | { kind: 'organizer' } | { kind: 'identity' } | { kind: 'city' };
+type Overlay =
+  | { kind: 'detail'; id: number }
+  | { kind: 'filters' }
+  | { kind: 'chat' }
+  | { kind: 'organizer' }
+  | { kind: 'identity' }
+  | { kind: 'city' }
+  | { kind: 'notifications' }
+  | { kind: 'offers'; tab?: 'offers' | 'roles' };
 
 const ONBOARDED_KEY = 'midounu:onboarded';
 
@@ -122,7 +132,15 @@ export default function App() {
                 {overlay?.kind === 'detail' ? (
                   <EventDetail eventId={overlay.id} onBack={close} onOpenRules={openRules} />
                 ) : tab === 'home' ? (
-                  <HomeFeed {...feedProps} onOpenCity={() => open({ kind: 'city' })} onShare={() => goTab('create')} onOpenChat={() => open({ kind: 'chat' })} onOpenOrganizer={() => open({ kind: 'organizer' })} />
+                  <HomeFeed
+                    {...feedProps}
+                    onOpenCity={() => open({ kind: 'city' })}
+                    onShare={() => goTab('create')}
+                    onOpenChat={() => open({ kind: 'chat' })}
+                    onOpenOrganizer={() => open({ kind: 'organizer' })}
+                    onOpenNotifications={() => open({ kind: 'notifications' })}
+                    onOpenOffers={() => open({ kind: 'offers' })}
+                  />
                 ) : tab === 'map' ? (
                   <MapScreen {...feedProps} />
                 ) : tab === 'create' ? (
@@ -150,6 +168,8 @@ export default function App() {
                     onCreate={() => goTab('create')}
                     onOpenRules={openRules}
                     onOpenIdentity={() => open({ kind: 'identity' })}
+                    onOpenOffers={(tab) => open({ kind: 'offers', tab })}
+                    onOpenNotifications={() => open({ kind: 'notifications' })}
                     onSignup={() => openAuth('signup')}
                     onLogin={() => openAuth('login')}
                   />
@@ -176,9 +196,22 @@ export default function App() {
             )}
           </AnimatePresence>
           <AnimatePresence>{overlay?.kind === 'city' && <CitySheet key="city" onClose={close} />}</AnimatePresence>
+          <AnimatePresence>
+            {overlay?.kind === 'notifications' && (
+              <NotificationsSheet key="notifications" onClose={close} onOpenEvent={(id) => open({ kind: 'detail', id })} onOpenCity={() => open({ kind: 'city' })} />
+            )}
+          </AnimatePresence>
+          {overlay?.kind === 'offers' && (
+            <OffersScreen
+              initialTab={overlay.tab}
+              onBack={close}
+              onOrganizer={() => (user ? open({ kind: 'organizer' }) : openAuth('signup'))}
+              onSignup={() => openAuth('signup')}
+            />
+          )}
           {overlay?.kind === 'chat' && <CommunityChat onBack={close} onOpenRules={openRules} />}
           {overlay?.kind === 'identity' && user && <IdentityScreen onBack={close} />}
-          {overlay?.kind === 'organizer' && user && <OrganizerSpace onBack={close} onCreate={() => goTab('create')} onOpenEvent={(id) => open({ kind: 'detail', id })} />}
+          {overlay?.kind === 'organizer' && user && <OrganizerSpace onBack={close} onCreate={() => goTab('create')} onOpenEvent={(id) => open({ kind: 'detail', id })} onOpenOffers={() => open({ kind: 'offers' })} />}
 
           <AnimatePresence>{!onboarded && !shownAuth && <Onboarding key="onboarding" onSignup={() => openAuth('signup')} onLogin={() => openAuth('login')} />}</AnimatePresence>
 

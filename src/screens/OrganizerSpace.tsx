@@ -1,25 +1,26 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BadgeCheck, Briefcase, CalendarDays, Clock, ExternalLink, Eye, Hourglass, MapPin, Megaphone, MessageCircle, Plus, Star, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Briefcase, CalendarDays, Clock, ExternalLink, Eye, Hourglass, MapPin, MessageCircle, Pin, Plus, Sparkles, Star, Trash2, Users, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../components/ui';
 import { request } from '../lib/api';
 import { ORG_KINDS } from '../lib/organizer';
+import { OFFER_KEYS, OFFER_PITCH, fcfa, offerPerks, type Offer, type OfferKey } from '../lib/offers';
+import { CITIES, cityOf } from '../lib/cities';
+import { useLocation } from '../lib/location';
 import { useSubPages } from '../lib/subPages';
 import { useDialog } from '../lib/useDialog';
 
-interface Offer {
-  label: string;
-  amount: number;
-  days: number;
-}
 interface OrgEvent {
   id: number;
   name: string;
   date: string;
   time: string | null;
   location: string;
+  latitude: number | null;
+  longitude: number | null;
+  poster_url: string | null;
   view_count: number;
   featured_until: number | null;
   participant_count: number;
@@ -32,6 +33,7 @@ interface BoostRow {
   offer: string;
   amount: number;
   days: number;
+  city: string | null;
   status: 'pending' | 'approved' | 'refused';
 }
 interface OrganizerMe {
@@ -40,13 +42,16 @@ interface OrganizerMe {
   request: { org_name: string; kind: string | null; status: 'pending' | 'approved' | 'refused'; created_at: string } | null;
   events: OrgEvent[];
   boosts: BoostRow[];
-  offers: Record<'boost' | 'boost_banner', Offer>;
+  offers: Record<OfferKey, Offer>;
+  /** Every offer name, old ones included, for the history. */
+  offer_labels: Record<string, string>;
   banner_design_price: number;
   payment_number: string | null;
+  /** Accounts on the app: who can see a pinned event. */
+  members: number;
 }
 
 const post = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 const card = 'bg-surface-container-lowest rounded-xl border border-surface-container shadow-card';
 const inputCls =
   'w-full min-h-[48px] px-gutter-lg rounded-md bg-surface-container-lowest text-on-surface border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
@@ -77,11 +82,15 @@ function RequestForm() {
       }}
       className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-md')}
     >
-      <h2 className="font-headline text-headline-sm text-on-surface">Devenir organisateur officiel</h2>
-      <ul className="flex flex-col gap-gutter-xs font-body text-body-md text-on-surface-variant">
-        <li>✓ Badge « Organisateur vérifié » sur tes événements</li>
-        <li>✓ Statistiques : vues, « J'y vais », commentaires</li>
-        <li>✓ Promotion de tes événements à la une</li>
+      <h2 className="font-headline text-headline-sm text-on-surface">Devenir organisateur vérifié</h2>
+      <p className="font-body text-body-md text-on-surface-variant">Gratuit. L'équipe vérifie que ton organisation existe vraiment, en général sous 48 h.</p>
+      <ul className="flex flex-col gap-gutter-xs font-body text-body-md text-on-surface">
+        {['Le badge « Organisateur vérifié » : les gens savent que c’est sérieux', 'Tes chiffres : vues, « J’y vais », commentaires', 'Épingler tes événements en haut de l’accueil'].map((t) => (
+          <li key={t} className="flex items-start gap-gutter-sm">
+            <BadgeCheck size={16} className="text-success shrink-0 mt-1" aria-hidden />
+            {t}
+          </li>
+        ))}
       </ul>
       <label className="flex flex-col gap-gutter-xs">
         <span className="font-label text-label-md">Nom de ton organisation</span>
@@ -96,12 +105,13 @@ function RequestForm() {
         </select>
       </label>
       <label className="flex flex-col gap-gutter-xs">
-        <span className="font-label text-label-md">Contact (facultatif)</span>
-        <input value={contact} onChange={(e) => setContact(e.target.value)} maxLength={60} className={inputCls} placeholder="Page Facebook, WhatsApp…" />
+        <span className="font-label text-label-md">Où on peut voir ton organisation (facultatif)</span>
+        <input value={contact} onChange={(e) => setContact(e.target.value)} maxLength={60} className={inputCls} placeholder="Page Facebook, Instagram, site, WhatsApp…" />
+        <span className="font-body text-body-sm text-on-surface-variant">Ça aide l'équipe à valider plus vite.</span>
       </label>
       <label className="flex flex-col gap-gutter-xs">
         <span className="font-label text-label-md">Un mot pour l'équipe (facultatif)</span>
-        <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} rows={3} className={cx(inputCls, 'py-gutter-md')} />
+        <textarea value={message} onChange={(e) => setMessage(e.target.value)} maxLength={500} rows={3} className={cx(inputCls, 'py-gutter-md')} placeholder="Ce que tu organises, depuis quand, combien de personnes viennent…" />
       </label>
       <PrimaryButton type="submit" icon={Briefcase} loading={send.isPending} disabled={send.isPending}>
         Envoyer ma demande
@@ -110,14 +120,17 @@ function RequestForm() {
   );
 }
 
-/** Bottom sheet: choose an offer, then see how to pay. */
-function PromoteSheet({ event, me, onClose }: { event: OrgEvent; me: OrganizerMe; onClose: () => void }) {
+/** Bottom sheet: choose an offer (and the town for the alert), then see how to pay. */
+function PromoteSheet({ event, me, onClose, onOpenOffers }: { event: OrgEvent; me: OrganizerMe; onClose: () => void; onOpenOffers: () => void }) {
   const qc = useQueryClient();
-  const [offer, setOffer] = useState<'boost' | 'boost_banner'>('boost');
+  const loc = useLocation();
+  const [offer, setOffer] = useState<OfferKey>('boost_alert');
   const [design, setDesign] = useState(false);
+  const [city, setCity] = useState(() => (event.latitude != null && event.longitude != null ? cityOf({ lat: event.latitude, lng: event.longitude }) : loc.city).id);
   const [done, setDone] = useState<{ id: number; amount: number } | null>(null);
+  const chosen = me.offers[offer];
   const create = useMutation({
-    mutationFn: () => request<{ id: number; amount: number }>('/api/organizer/boosts', post({ event_id: event.id, offer, with_design: offer === 'boost_banner' && design })),
+    mutationFn: () => request<{ id: number; amount: number }>('/api/organizer/boosts', post({ event_id: event.id, offer, with_design: design, city: chosen.alert ? city : undefined })),
     onSuccess: (b) => {
       setDone(b);
       void qc.invalidateQueries({ queryKey: ['organizer'] });
@@ -125,7 +138,8 @@ function PromoteSheet({ event, me, onClose }: { event: OrgEvent; me: OrganizerMe
     onError: (e) => toast.error(e.message),
   });
   const dialogRef = useDialog<HTMLDivElement>(onClose);
-  const total = me.offers[offer].amount + (offer === 'boost_banner' && design ? me.banner_design_price : 0);
+  const total = chosen.amount + (design ? me.banner_design_price : 0);
+  const cityName = CITIES.find((c) => c.id === city)?.name ?? 'ta ville';
 
   return (
     <motion.div className="absolute inset-0 z-[70] flex flex-col justify-end" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
@@ -143,59 +157,93 @@ function PromoteSheet({ event, me, onClose }: { event: OrgEvent; me: OrganizerMe
       >
         <div className="flex items-start justify-between gap-gutter-md">
           <h2 id="promote-title" className="font-headline text-headline-sm text-on-surface">
-            Promouvoir « {event.name} »
+            {done ? 'Plus qu’à payer' : `Épingler « ${event.name} »`}
           </h2>
           <IconButton label="Fermer" icon={X} onClick={onClose} />
         </div>
         {done ? (
           <div className="flex flex-col gap-gutter-md">
-            <p className="font-body text-body-lg text-on-surface">
-              Envoie <strong>{fcfa(done.amount)}</strong> par Flooz ou Mixx
-              {me.payment_number ? (
-                <>
-                  {' '}
-                  au <strong className="tabular-nums">{me.payment_number}</strong>
-                </>
-              ) : null}{' '}
-              avec la référence <strong>BOOST-{done.id}</strong>.
-            </p>
-            <p className="font-body text-body-md text-on-surface-variant">
-              {me.payment_number ? 'Ton événement passe à la une dès que le paiement est validé.' : "L'équipe te contacte sur ton numéro pour le paiement. Ton événement passe à la une dès validation."}
-            </p>
+            <ol className="flex flex-col gap-gutter-sm font-body text-body-lg text-on-surface">
+              <li>
+                1. Envoie <strong className="tabular-nums">{fcfa(done.amount)}</strong> par Flooz ou Mixx
+                {me.payment_number ? (
+                  <>
+                    {' '}
+                    au <strong className="tabular-nums">{me.payment_number}</strong>
+                  </>
+                ) : null}
+                .
+              </li>
+              <li>
+                2. Mets la référence <strong className="tabular-nums">BOOST-{done.id}</strong> dans le message.
+              </li>
+              <li>3. {me.payment_number ? "L'équipe vérifie et active : ta carte passe en vert en haut de l'accueil." : "L'équipe t'appelle sur ton numéro pour le paiement, puis active ta carte verte."}</li>
+            </ol>
+            <p className="font-body text-body-md text-on-surface-variant">Tu reçois une notification dans la cloche dès que c'est actif. Paiement non retrouvé : rien n'est activé.</p>
             <PrimaryButton onClick={onClose}>Compris</PrimaryButton>
           </div>
         ) : (
           <>
+            <p className="font-body text-body-md text-on-surface-variant">
+              {me.members > 0 ? `${me.members} membres voient l'accueil. ` : ''}Ta carte passe en vert, tout en haut.
+            </p>
             <div role="radiogroup" aria-label="Offre" className="flex flex-col gap-gutter-sm">
-              {(['boost', 'boost_banner'] as const).map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  role="radio"
-                  aria-checked={offer === k}
-                  onClick={() => setOffer(k)}
-                  className={cx('flex items-center justify-between gap-gutter-md p-gutter-md rounded-lg border text-left', offer === k ? 'border-primary ring-2 ring-primary-container bg-primary/5' : 'border-outline-variant bg-surface-container-lowest')}
-                >
-                  <span className="flex flex-col">
-                    <span className="font-title text-title-md text-on-surface">{me.offers[k].label}</span>
-                    <span className="font-body text-body-sm text-on-surface-variant">
-                      À la une pendant {me.offers[k].days} jours{k === 'boost_banner' ? ' + ta bannière' : ''}
+              {OFFER_KEYS.map((k) => {
+                const o = me.offers[k];
+                const on = offer === k;
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    onClick={() => setOffer(k)}
+                    className={cx('flex flex-col gap-gutter-xs p-gutter-md rounded-lg border-2 text-left', on ? 'border-success bg-[#effaf2]' : 'border-outline-variant bg-surface-container-lowest')}
+                  >
+                    <span className="flex items-center justify-between gap-gutter-md">
+                      <span className="flex flex-col">
+                        <span className="font-title text-title-md text-on-surface">{o.label}</span>
+                        <span className="font-body text-body-sm text-on-surface-variant">{OFFER_PITCH[k]}</span>
+                      </span>
+                      <span className="font-headline text-title-lg text-success tabular-nums shrink-0">{fcfa(o.amount)}</span>
                     </span>
-                  </span>
-                  <span className="font-headline text-title-lg text-primary tabular-nums shrink-0">{fcfa(me.offers[k].amount)}</span>
-                </button>
-              ))}
+                    {on && (
+                      <ul className="flex flex-col gap-0.5 pt-gutter-xs font-body text-body-sm text-on-surface">
+                        {offerPerks(o).map((t) => (
+                          <li key={t}>✓ {t}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </button>
+                );
+              })}
             </div>
-            {offer === 'boost_banner' && (
-              <label className="flex items-center gap-gutter-sm min-h-[44px] font-body text-body-md text-on-surface">
-                <input type="checkbox" checked={design} onChange={(e) => setDesign(e.target.checked)} className="w-5 h-5 accent-[var(--color-primary)]" />
-                L'équipe crée ma bannière (+ {fcfa(me.banner_design_price)})
+            {chosen.alert && (
+              <label className="flex flex-col gap-gutter-xs">
+                <span className="font-label text-label-md text-on-surface">Ville qui reçoit l'alerte</span>
+                <select value={city} onChange={(e) => setCity(e.target.value)} className={inputCls}>
+                  {CITIES.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name}
+                    </option>
+                  ))}
+                </select>
+                <span className="font-body text-body-sm text-on-surface-variant">Tous les membres de {cityName} verront ton événement dans leur cloche.</span>
               </label>
             )}
-            <PrimaryButton icon={Megaphone} loading={create.isPending} disabled={create.isPending} onClick={() => create.mutate()}>
-              Demander la promotion · {fcfa(total)}
+            <label className="flex items-start gap-gutter-sm min-h-[44px] font-body text-body-md text-on-surface">
+              <input type="checkbox" checked={design} onChange={(e) => setDesign(e.target.checked)} className="mt-0.5 w-5 h-5 shrink-0 accent-[var(--color-primary)]" />
+              <span>
+                L'équipe fait mon affiche (+ {fcfa(me.banner_design_price)})
+                {!event.poster_url && <span className="block font-body text-body-sm text-on-surface-variant">Ou crée-la toi-même, gratuitement, avec « Créer l'affiche ».</span>}
+              </span>
+            </label>
+            <PrimaryButton icon={Pin} loading={create.isPending} disabled={create.isPending} onClick={() => create.mutate()}>
+              Épingler · {fcfa(total)}
             </PrimaryButton>
-            <p className="font-body text-body-sm text-on-surface-variant text-center">Paiement par Flooz ou Mixx. La publication reste gratuite, la promotion est optionnelle.</p>
+            <button type="button" onClick={onOpenOffers} className="self-center min-h-[44px] font-label text-label-md text-primary underline underline-offset-2">
+              Comparer les offres en détail
+            </button>
           </>
         )}
       </motion.div>
@@ -203,7 +251,7 @@ function PromoteSheet({ event, me, onClose }: { event: OrgEvent; me: OrganizerMe
   );
 }
 
-const STATUS: Record<string, string> = { pending: 'En attente de paiement', approved: 'Active', refused: 'Refusée' };
+const STATUS: Record<string, string> = { pending: 'En attente du paiement', approved: 'Activée', refused: 'Non activée' };
 
 type Page = { kind: 'events' } | { kind: 'event'; id: number } | { kind: 'promos' } | { kind: 'org' };
 
@@ -277,9 +325,9 @@ function Home({ me, onCreate, go }: { me: OrganizerMe; onCreate: () => void; go:
       <Menu label="Fonctions organisateur">
         <MenuRow icon={CalendarDays} label="Mes événements" hint={`${me.events.length} publié${me.events.length > 1 ? 's' : ''} · ${upcoming} à venir`} onClick={() => go({ kind: 'events' })} />
         <MenuRow
-          icon={Megaphone}
-          label="Promotions"
-          hint={organizer ? 'Mettre un événement à la une' : 'Après la validation de ton organisation'}
+          icon={Pin}
+          label="Épingler un événement"
+          hint={organizer ? `En vert, en haut de l’accueil, dès ${fcfa(me.offers.boost.amount)}` : 'Après la validation de ton organisation'}
           badge={pendingBoosts || undefined}
           onClick={() => go({ kind: 'promos' })}
         />
@@ -350,11 +398,11 @@ function EventPage({ me, id, onOpenEvent, onPromote, onGone }: { me: OrganizerMe
           <MapPin size={16} aria-hidden /> {e.location}
         </p>
         {e.featured_until ? (
-          <span className="self-start mt-gutter-xs inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-primary text-on-primary font-label text-label-sm">
-            <Star size={12} aria-hidden /> À la une jusqu'au {new Date(e.featured_until).toLocaleDateString('fr-FR')}
+          <span className="self-start mt-gutter-xs inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-success text-on-success font-label text-label-sm">
+            <Pin size={12} aria-hidden /> Épinglé jusqu'au {new Date(e.featured_until).toLocaleDateString('fr-FR')}
           </span>
         ) : pendingBoost ? (
-          <span className="self-start mt-gutter-xs font-label text-label-md text-primary">Promotion en attente de paiement</span>
+          <span className="self-start mt-gutter-xs font-label text-label-md text-primary">Épinglage en attente du paiement</span>
         ) : null}
       </section>
 
@@ -365,9 +413,12 @@ function EventPage({ me, id, onOpenEvent, onPromote, onGone }: { me: OrganizerMe
           Voir la page publique
         </PrimaryButton>
         {me.role === 'organizer' && !past && !e.featured_until && !pendingBoost && (
-          <PrimaryButton icon={Megaphone} onClick={() => onPromote(e)}>
-            Mettre à la une
+          <PrimaryButton icon={Pin} onClick={() => onPromote(e)} className="bg-success hover:bg-success">
+            Épingler en haut de l'accueil
           </PrimaryButton>
+        )}
+        {me.role !== 'organizer' && !past && (
+          <p className="font-body text-body-sm text-on-surface-variant text-center">Une fois ton organisation validée, tu pourras épingler cet événement en haut de l'accueil.</p>
         )}
         <button
           type="button"
@@ -382,41 +433,53 @@ function EventPage({ me, id, onOpenEvent, onPromote, onGone }: { me: OrganizerMe
   );
 }
 
-function PromosPage({ me, go }: { me: OrganizerMe; go: (p: Page) => void }) {
+function PromosPage({ me, go, onOpenOffers }: { me: OrganizerMe; go: (p: Page) => void; onOpenOffers: () => void }) {
   const organizer = me.role === 'organizer';
+  const upcoming = me.events.filter((e) => e.date >= todayIso() && !e.featured_until).length;
   return (
     <>
       <section className="flex flex-col gap-gutter-sm">
-        <h2 className="font-headline text-headline-sm text-on-surface">Les offres</h2>
-        {(['boost', 'boost_banner'] as const).map((k) => (
-          <div key={k} className={cx(card, 'p-gutter-lg flex items-center justify-between gap-gutter-md')}>
+        <h2 className="font-headline text-headline-sm text-on-surface">Faire venir plus de monde</h2>
+        <p className="font-body text-body-md text-on-surface-variant">Ta carte passe en vert, tout en haut de l'accueil{me.members > 0 ? `, devant ${me.members} membres` : ''}. Publier reste gratuit.</p>
+        {OFFER_KEYS.map((k) => (
+          <div key={k} className={cx('rounded-xl p-gutter-lg flex items-center justify-between gap-gutter-md border-2', me.offers[k].alert ? 'border-success bg-[#effaf2]' : 'border-outline-variant bg-surface-container-lowest')}>
             <span className="flex flex-col">
               <span className="font-title text-title-md text-on-surface">{me.offers[k].label}</span>
               <span className="font-body text-body-sm text-on-surface-variant">
-                À la une {me.offers[k].days} jours{k === 'boost_banner' ? ' + ta bannière' : ''}
+                {me.offers[k].days} jours en haut{me.offers[k].alert ? ' + alerte à toute la ville' : ''}
               </span>
             </span>
-            <span className="font-headline text-title-lg text-primary tabular-nums shrink-0">{fcfa(me.offers[k].amount)}</span>
+            <span className="font-headline text-title-lg text-success tabular-nums shrink-0">{fcfa(me.offers[k].amount)}</span>
           </div>
         ))}
-        <p className="font-body text-body-md text-on-surface-variant">
-          {organizer ? 'Pour promouvoir, ouvre un de tes événements et touche « Mettre à la une ».' : 'La promotion est réservée aux organisations validées par l’équipe.'}
-        </p>
-        <PrimaryButton variant="soft" icon={organizer ? CalendarDays : BadgeCheck} onClick={() => go(organizer ? { kind: 'events' } : { kind: 'org' })}>
-          {organizer ? 'Choisir un événement' : 'Faire valider mon organisation'}
-        </PrimaryButton>
+        <button type="button" onClick={onOpenOffers} className="self-start inline-flex items-center gap-gutter-xs min-h-[44px] font-label text-label-md text-primary">
+          <Sparkles size={16} aria-hidden /> Tout savoir sur les offres
+        </button>
+        {organizer ? (
+          <PrimaryButton icon={CalendarDays} onClick={() => go({ kind: 'events' })} disabled={!me.events.length}>
+            {upcoming ? `Choisir un événement (${upcoming} à venir)` : 'Choisir un événement'}
+          </PrimaryButton>
+        ) : (
+          <>
+            <p className="font-body text-body-md text-on-surface-variant">L'épinglage est réservé aux organisations validées par l'équipe (gratuit, sous 48 h en général).</p>
+            <PrimaryButton variant="soft" icon={BadgeCheck} onClick={() => go({ kind: 'org' })}>
+              Faire valider mon organisation
+            </PrimaryButton>
+          </>
+        )}
       </section>
 
       {me.boosts.length > 0 && (
         <section className="flex flex-col gap-gutter-sm">
-          <h2 className="font-headline text-headline-sm text-on-surface">Mes promotions</h2>
+          <h2 className="font-headline text-headline-sm text-on-surface">Mes épinglages</h2>
           <ul className={cx(card, 'divide-y divide-surface-container')}>
             {me.boosts.map((b) => (
               <li key={b.id} className="p-gutter-md flex items-center justify-between gap-gutter-md">
                 <span className="flex flex-col min-w-0">
                   <span className="font-title text-title-md text-on-surface truncate">{b.event_name}</span>
                   <span className="font-body text-body-sm text-on-surface-variant">
-                    {me.offers[b.offer as 'boost']?.label ?? b.offer} · {fcfa(b.amount)} · BOOST-{b.id}
+                    {me.offer_labels[b.offer] ?? b.offer} · {fcfa(b.amount)} · BOOST-{b.id}
+                    {b.city ? ` · alerte ${CITIES.find((c) => c.id === b.city)?.name ?? b.city}` : ''}
                   </span>
                 </span>
                 <span className={cx('shrink-0 font-label text-label-md', b.status === 'approved' ? 'text-success' : b.status === 'refused' ? 'text-on-surface-variant' : 'text-primary')}>{STATUS[b.status]}</span>
@@ -461,9 +524,9 @@ function OrgPage({ me }: { me: OrganizerMe }) {
   );
 }
 
-const TITLES: Record<Page['kind'], string> = { events: 'Mes événements', event: 'Événement', promos: 'Promotions', org: 'Mon organisation' };
+const TITLES: Record<Page['kind'], string> = { events: 'Mes événements', event: 'Événement', promos: 'Épingler', org: 'Mon organisation' };
 
-export default function OrganizerSpace({ onBack, onCreate, onOpenEvent }: { onBack: () => void; onCreate: () => void; onOpenEvent: (id: number) => void }) {
+export default function OrganizerSpace({ onBack, onCreate, onOpenEvent, onOpenOffers }: { onBack: () => void; onCreate: () => void; onOpenEvent: (id: number) => void; onOpenOffers: () => void }) {
   const { data: me, error } = useOrganizer();
   const [promote, setPromote] = useState<OrgEvent | null>(null);
   const { page, go, back } = useSubPages<Page>('organizerPage');
@@ -491,13 +554,13 @@ export default function OrganizerSpace({ onBack, onCreate, onOpenEvent }: { onBa
           ) : page.kind === 'event' ? (
             <EventPage me={me} id={page.id} onOpenEvent={onOpenEvent} onPromote={setPromote} onGone={back} />
           ) : page.kind === 'promos' ? (
-            <PromosPage me={me} go={go} />
+            <PromosPage me={me} go={go} onOpenOffers={onOpenOffers} />
           ) : (
             <OrgPage me={me} />
           )}
         </motion.div>
       </AnimatePresence>
-      <AnimatePresence>{promote && me && <PromoteSheet key="promote" event={promote} me={me} onClose={() => setPromote(null)} />}</AnimatePresence>
+      <AnimatePresence>{promote && me && <PromoteSheet key="promote" event={promote} me={me} onClose={() => setPromote(null)} onOpenOffers={onOpenOffers} />}</AnimatePresence>
     </motion.div>
   );
 }

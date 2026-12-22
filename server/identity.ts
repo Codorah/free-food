@@ -1,6 +1,7 @@
 import express from 'express';
 import multer from 'multer';
 import type { Db } from './db.js';
+import { notify } from './notifications.js';
 import { imageExtension } from './photos.js';
 
 /**
@@ -116,6 +117,12 @@ export function registerIdentityAdmin(router: express.Router, db: Db) {
     await db.tx(async (t) => {
       await t.run('UPDATE identity_checks SET status = ?, reason = ?, document = NULL, selfie = NULL, decided_at = ? WHERE id = ?', status, reason, Date.now(), id);
       if (status === 'approved') await t.run('UPDATE users SET verified = 1 WHERE id = ?', row.user_id);
+      await notify(
+        t,
+        status === 'approved'
+          ? { user_id: row.user_id, title: 'Ton identité est vérifiée ✅', body: 'Le badge « Vérifié » apparaît sur ton profil. Tes photos ont été effacées.' }
+          : { user_id: row.user_id, title: "Ta vérification d'identité n'a pas abouti", body: `${reason ?? ''} Tu peux renvoyer tes photos depuis ton profil.`.trim() },
+      );
     });
     return true;
   };

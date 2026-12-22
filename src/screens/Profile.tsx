@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { BadgeCheck, Briefcase, CalendarCheck, Clock, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Plus, Radar, ScrollText, ShieldAlert, UserPlus, X } from 'lucide-react';
+import { BadgeCheck, Briefcase, CalendarCheck, Clock, Check, ChevronRight, Languages, Lock, LogIn, LogOut, MapPin, MessagesSquare, Pencil, Phone, Plus, ScrollText, ShieldAlert, Sparkles, UserPlus, X, Bell } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { SuspendedNotice } from '../components/CommunitySheets';
 import { Avatar, Menu, MenuRow, PrimaryButton, cx } from '../components/ui';
@@ -82,6 +82,8 @@ export default function Profile({
   onCreate,
   onOpenRules,
   onOpenIdentity,
+  onOpenOffers,
+  onOpenNotifications,
 }: {
   onOpenHosting: () => void;
   onOpenGoing: () => void;
@@ -93,6 +95,8 @@ export default function Profile({
   onCreate: () => void;
   onOpenRules: () => void;
   onOpenIdentity: () => void;
+  onOpenOffers: (tab?: 'offers' | 'roles') => void;
+  onOpenNotifications: () => void;
 }) {
   const { data: events } = useEvents();
   const { user, logout } = useAuth();
@@ -254,7 +258,8 @@ export default function Profile({
           {user && <MenuRow icon={CalendarCheck} label="Mes événements partagés" value={String(stats.shared)} onClick={onOpenHosting} />}
           <MenuRow icon={MessagesSquare} label="Discussion de la communauté" onClick={onOpenChat} />
           <MenuRow icon={ScrollText} label="Règles de la communauté" hint="Respect, vrais repas, jamais d'argent" onClick={onOpenRules} />
-          <MenuRow icon={Radar} label="Rayon d'alerte" value="5 km" onClick={soon} />
+          <MenuRow icon={Bell} label="Notifications" hint={`Alertes de ${loc.city.name}, messages de l'équipe`} onClick={onOpenNotifications} />
+          <MenuRow icon={Sparkles} label="Offres et fonctionnalités" hint="Ce que tu peux faire, épingler un événement" onClick={() => onOpenOffers(isOrganizer ? 'offers' : 'roles')} />
           <MenuRow icon={Languages} label="Langue" value="Français" onClick={soon} />
           {user && <MenuRow icon={LogOut} label="Se déconnecter" tone="danger" onClick={() => void logout().catch(() => toast.error('Déconnexion impossible, réessaie.'))} />}
         </Menu>

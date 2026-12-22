@@ -4,12 +4,21 @@ import { verifyPassword } from './auth.js';
 import { deleteContent, dismissReports, isTarget, reportGroups } from './community.js';
 import type { Db } from './db.js';
 import { registerIdentityAdmin } from './identity.js';
+import { cleanCity, notify, registerNotificationsAdmin } from './notifications.js';
 
-/** What an organizer can buy. Paid by Flooz / Mixx, validated by hand in the admin for now. */
+/**
+ * What an organizer can buy. Paid by Flooz / Mixx, validated by hand in the admin for now.
+ * - Épinglé: the event sits at the top of the home page, in green, for 3 days.
+ * - Épinglé + Alerte: 7 days, and everyone in the event's town gets a notification when it starts.
+ */
 export const OFFERS = {
-  boost: { label: 'Boost simple', amount: 2000, days: 3 },
-  boost_banner: { label: 'Boost + Bannière', amount: 5000, days: 7 },
+  boost: { label: 'Épinglé', amount: 2000, days: 3, alert: false },
+  boost_alert: { label: 'Épinglé + Alerte', amount: 4000, days: 7, alert: true },
 } as const;
+type OfferKey = keyof typeof OFFERS;
+/** Names of offers that are no longer sold, for the history. */
+export const OFFER_LABELS: Record<string, string> = { boost_banner: 'Boost + Bannière', boost: OFFERS.boost.label, boost_alert: OFFERS.boost_alert.label };
+/** The team makes the poster for you (the poster studio in the app stays free). */
 export const BANNER_DESIGN_PRICE = 3000;
 
 const DAY = 86_400_000;
@@ -45,7 +54,7 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
     if (!u) return res.status(401).json({ error: 'Connecte-toi pour continuer.' });
     const now = Date.now();
     const events = await db.all(
-        `SELECT e.id, e.name, e.date, e.time, e.location, e.type, e.view_count,
+        `SELECT e.id, e.name, e.date, e.time, e.location, e.type, e.view_count, e.latitude, e.longitude, e.poster_url,
           CASE WHEN e.featured_until > ? THEN e.featured_until ELSE NULL END AS featured_until,
           (SELECT COUNT(*) FROM participants WHERE event_id = e.id) AS participant_count,
           (SELECT COUNT(*) FROM comments WHERE event_id = e.id AND hidden = 0) AS comment_count
@@ -54,9 +63,11 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
       req.userId,
     );
     const boosts = await db.all(
-      'SELECT b.id, b.event_id, e.name AS event_name, b.offer, b.amount, b.days, b.status, b.created_at FROM boosts b JOIN events e ON e.id = b.event_id WHERE b.user_id = ? ORDER BY b.id DESC',
+      'SELECT b.id, b.event_id, e.name AS event_name, b.offer, b.amount, b.days, b.status, b.city, b.created_at FROM boosts b JOIN events e ON e.id = b.event_id WHERE b.user_id = ? ORDER BY b.id DESC',
       req.userId,
     );
+    // Honest numbers for the offers page: how many people the app reaches today.
+    const members = Number((await db.get<{ n: number }>('SELECT COUNT(*) AS n FROM users'))!.n);
     res.json({
       role: u.role,
       account_type: u.account_type,
@@ -64,7 +75,9 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
       events,
       boosts,
       offers: OFFERS,
+      offer_labels: OFFER_LABELS,
       banner_design_price: BANNER_DESIGN_PRICE,
+      members,
       payment_number: process.env.PAYMENT_NUMBER || null,
     });
   });
@@ -100,13 +113,18 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
     if (!ev || ev.reporter_email !== req.userId) return res.status(403).json({ error: "Tu ne peux promouvoir que tes propres événements." });
     // Today in Lomé (UTC+0): an event from an earlier day can no longer be put forward.
     if (ev.date < new Date().toISOString().slice(0, 10)) return res.status(409).json({ error: 'Cet événement est déjà passé : il ne peut plus être mis à la une.' });
-    const offerKey = req.body?.offer as keyof typeof OFFERS;
+    // Older app versions still ask for « boost_banner »: it became « Épinglé + Alerte ».
+    const asked = req.body?.offer === 'boost_banner' ? 'boost_alert' : req.body?.offer;
+    if (typeof asked !== 'string' || !Object.hasOwn(OFFERS, asked)) return res.status(400).json({ error: 'Offre inconnue.' });
+    const offerKey = asked as OfferKey;
     const offer = OFFERS[offerKey];
-    if (!offer || !Object.hasOwn(OFFERS, offerKey)) return res.status(400).json({ error: 'Offre inconnue.' });
     if (await db.get("SELECT 1 AS x FROM boosts WHERE event_id = ? AND status = 'pending'", eventId)) return res.status(409).json({ error: 'Une promotion est déjà en attente pour cet événement.' });
-    const amount = offer.amount + (offerKey === 'boost_banner' && req.body?.with_design === true ? BANNER_DESIGN_PRICE : 0);
-    const id = await db.insert('INSERT INTO boosts (event_id, user_id, offer, amount, days) VALUES (?, ?, ?, ?, ?)', eventId, req.userId, offerKey, amount, offer.days);
-    res.status(201).json({ id, offer: offerKey, amount, days: offer.days, status: 'pending' });
+    // The alert goes to the event's town (worked out by the app from the pin).
+    const city = offer.alert ? cleanCity(req.body?.city) : null;
+    if (offer.alert && !city) return res.status(400).json({ error: "Choisis la ville qui recevra l'alerte." });
+    const amount = offer.amount + (req.body?.with_design === true ? BANNER_DESIGN_PRICE : 0);
+    const id = await db.insert('INSERT INTO boosts (event_id, user_id, offer, amount, days, city) VALUES (?, ?, ?, ?, ?, ?)', eventId, req.userId, offerKey, amount, offer.days, city);
+    res.status(201).json({ id, offer: offerKey, amount, days: offer.days, city, status: 'pending' });
   });
 
   return router;
@@ -194,6 +212,8 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
 
   // Identity checks: ID photo + selfie, approved or refused by hand.
   registerIdentityAdmin(router, db);
+  // Announcements to a town or to everyone (the bell in the app).
+  registerNotificationsAdmin(router, db);
 
   router.get('/stats', async (_req, res) => {
     const today = new Date().toISOString().slice(0, 10);
@@ -213,8 +233,10 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
       count("SELECT COUNT(*) AS n FROM boosts WHERE status = 'pending'"),
       count("SELECT COALESCE(SUM(amount), 0) AS n FROM boosts WHERE status = 'approved'"),
       count("SELECT COUNT(*) AS n FROM identity_checks WHERE status = 'pending'"),
+      count("SELECT COALESCE(SUM(amount), 0) AS n FROM boosts WHERE status = 'approved' AND created_at >= ?", new Date(Date.now() - 30 * DAY).toISOString().replace('T', ' ').slice(0, 19)),
+      count("SELECT COUNT(*) AS n FROM boosts WHERE status = 'approved'"),
     ]);
-    const keys = ['users', 'new_users_7d', 'organizers', 'pending_organizers', 'events', 'upcoming_events', 'featured_events', 'participants', 'comments', 'chat_messages', 'reports', 'pending_boosts', 'revenue', 'pending_identity'];
+    const keys = ['users', 'new_users_7d', 'organizers', 'pending_organizers', 'events', 'upcoming_events', 'featured_events', 'participants', 'comments', 'chat_messages', 'reports', 'pending_boosts', 'revenue', 'pending_identity', 'revenue_30d', 'paid_boosts'];
     res.json(Object.fromEntries(keys.map((k, i) => [k, all[i]])));
   });
 
@@ -320,6 +342,12 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
     if (r.status !== 'pending') return res.status(409).json({ error: 'Demande déjà traitée.' });
     await db.tx(async (t) => {
       await t.run('UPDATE organizer_requests SET status = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ?', status, id);
+      await notify(
+        t,
+        status === 'approved'
+          ? { user_id: r.user_id, title: 'Ton organisation est validée ✅', body: 'Le badge « Organisateur vérifié » apparaît sur tes événements. Tu peux maintenant les épingler.' }
+          : { user_id: r.user_id, title: "Ta demande d'organisateur n'a pas été retenue", body: 'Tu peux refaire une demande avec plus de détails depuis ton profil.' },
+      );
       // Refused: back to a personal account (they can ask again from « Devenir organisateur »).
       await t.run('UPDATE users SET role = ?, account_type = ? WHERE id = ?', status === 'approved' ? 'organizer' : 'user', status === 'approved' ? 'organizer' : 'user', r.user_id);
     });
@@ -328,7 +356,7 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
 
   router.get('/boosts', async (_req, res) => {
     res.json(await db.all(
-          `SELECT b.id, b.event_id, b.offer, b.amount, b.days, b.status, b.created_at, e.name AS event_name, u.pseudo, u.phone
+          `SELECT b.id, b.event_id, b.offer, b.amount, b.days, b.status, b.city, b.created_at, e.name AS event_name, e.date AS event_date, u.pseudo, u.phone
           FROM boosts b JOIN events e ON e.id = b.event_id JOIN users u ON u.id = b.user_id ORDER BY (b.status = 'pending') DESC, b.id DESC`,
     ));
   });
@@ -337,15 +365,27 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
     const status = req.body?.status;
     if (status !== 'approved' && status !== 'refused') return res.status(400).json({ error: 'Statut invalide.' });
     const id = Number(req.params.id);
-    const b = await db.get<{ event_id: number; days: number; status: string }>('SELECT event_id, days, status FROM boosts WHERE id = ?', id);
+    const b = await db.get<{ event_id: number; user_id: string; offer: string; days: number; status: string; city: string | null; name: string; date: string; time: string | null; location: string }>(
+      'SELECT b.event_id, b.user_id, b.offer, b.days, b.status, b.city, e.name, e.date, e.time, e.location FROM boosts b JOIN events e ON e.id = b.event_id WHERE b.id = ?',
+      id,
+    );
     if (!b) return res.status(404).json({ error: 'Promotion introuvable.' });
     if (b.status !== 'pending') return res.status(409).json({ error: 'Déjà traitée.' });
     await db.tx(async (t) => {
       // Only one of two simultaneous clicks wins: the update checks the status again.
       const done = await t.run("UPDATE boosts SET status = ?, decided_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'", status, id);
-      if (done.changes && status === 'approved') {
-        const now = Date.now();
-        await t.run('UPDATE events SET featured_until = CASE WHEN COALESCE(featured_until, 0) > ? THEN featured_until ELSE ? END + ? WHERE id = ?', now, now, b.days * DAY, b.event_id);
+      if (!done.changes) return;
+      if (status === 'refused') {
+        await notify(t, { user_id: b.user_id, event_id: b.event_id, title: `Promotion non activée pour « ${b.name} »`, body: "Le paiement n'a pas été retrouvé. Contacte l'équipe si tu as bien payé." });
+        return;
+      }
+      const now = Date.now();
+      await t.run('UPDATE events SET featured_until = CASE WHEN COALESCE(featured_until, 0) > ? THEN featured_until ELSE ? END + ? WHERE id = ?', now, now, b.days * DAY, b.event_id);
+      await notify(t, { user_id: b.user_id, event_id: b.event_id, title: `« ${b.name} » est épinglé 📌`, body: `Il est en haut de l'accueil pendant ${b.days} jours.` });
+      // « Épinglé + Alerte »: everyone in the town hears about it.
+      if (b.offer === 'boost_alert' || b.offer === 'boost_banner') {
+        const when = new Date(`${b.date}T00:00:00Z`).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) + (b.time ? ` à ${b.time.slice(0, 5).replace(':', 'h')}` : '');
+        await notify(t, { city: b.city, event_id: b.event_id, title: `📌 ${b.name}`, body: `${when} · ${b.location}` });
       }
     });
     res.json({ success: true });

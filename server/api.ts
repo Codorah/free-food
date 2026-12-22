@@ -3,11 +3,12 @@ import express from 'express';
 import multer from 'multer';
 import './async-errors.js';
 import { createAuth } from './auth.js';
-import { type AdminConfig, createAdminRouter, createOrganizerRouter } from './dashboards.js';
+import { type AdminConfig, BANNER_DESIGN_PRICE, OFFERS, createAdminRouter, createOrganizerRouter } from './dashboards.js';
 import type { Db } from './db.js';
 import { registerCommunity, reportTarget, withReactions } from './community.js';
 import { defaultPhotos, imageExtension, type PhotoStore } from './photos.js';
 import { registerIdentity } from './identity.js';
+import { registerNotifications } from './notifications.js';
 
 export { imageExtension };
 import { ensureSchema } from './schema.js';
@@ -201,6 +202,22 @@ export async function registerApi(
     await db.run('INSERT INTO chat_messages (user_email, content) VALUES (?, ?)', req.userId, content.value);
     res.json({ success: true });
   });
+
+  // Real numbers for the offers page (« N membres »): never estimates.
+  app.get('/api/community-stats', async (_req, res) => {
+    const n = async (sql: string, ...p: unknown[]) => Number((await db.get<{ n: number }>(sql, ...p))!.n);
+    const today = new Date().toISOString().slice(0, 10);
+    const [members, organizers, upcoming] = await Promise.all([
+      n('SELECT COUNT(*) AS n FROM users'),
+      n("SELECT COUNT(*) AS n FROM users WHERE role = 'organizer'"),
+      n('SELECT COUNT(*) AS n FROM events WHERE date >= ?', today),
+    ]);
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.json({ members, organizers, upcoming_events: upcoming, offers: OFFERS, banner_design_price: BANNER_DESIGN_PRICE });
+  });
+
+  // The bell: my notifications, my town's alerts and the team's announcements.
+  registerNotifications(app, db);
 
   // Report, react, delete my own messages.
   registerCommunity(app, { db, requireUser: auth.requireUser, requireActive: auth.requireActive, writeLimit });
