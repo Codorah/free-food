@@ -143,7 +143,7 @@ export default function Profile({
                     <span className="sr-only">Modifier mon profil</span>
                   </button>
                   {user.verified ? (
-                    <span className="self-start inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-success font-label text-label-sm">
+                    <span className="self-start inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-[#0f6a30] font-label text-label-sm">
                       <BadgeCheck size={14} aria-hidden /> Vérifié
                     </span>
                   ) : (

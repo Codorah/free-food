@@ -203,7 +203,7 @@ function SmallButton({ children, onClick, tone = 'neutral', icon: Icon }: { chil
 function Status({ status }: { status: string }) {
   const map: Record<string, [string, string]> = {
     pending: ['En attente', 'bg-secondary-container text-on-secondary-container'],
-    approved: ['Validé', 'bg-[#d9f2e0] text-success'],
+    approved: ['Validé', 'bg-[#d9f2e0] text-[#0f6a30]'],
     refused: ['Refusé', 'bg-surface-container-high text-on-surface-variant'],
   };
   const [label, cls] = map[status] ?? [status, 'bg-surface-container-high'];
@@ -603,7 +603,7 @@ function UsersTab() {
           <li key={u.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
             <div className="flex flex-wrap items-center gap-gutter-sm">
               <h2 className="font-title text-title-lg text-on-surface">{u.pseudo}</h2>
-              {u.verified ? <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-success font-label text-label-sm"><BadgeCheck size={12} aria-hidden /> Vérifié</span> : null}
+              {u.verified ? <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-[#0f6a30] font-label text-label-sm"><BadgeCheck size={12} aria-hidden /> Vérifié</span> : null}
               {u.role === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Organisateur</span>}
               {u.role === 'organizer' && Number(u.pro_until) > Date.now() && (
                 <span className="px-gutter-sm py-0.5 rounded-full bg-primary text-on-primary font-label text-label-sm">Pro jusqu'au {new Date(u.pro_until!).toLocaleDateString('fr-FR')}</span>

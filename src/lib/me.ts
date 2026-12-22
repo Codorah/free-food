@@ -40,7 +40,7 @@ const AVATAR_COLORS = [
   'bg-secondary-container text-on-secondary-container',
   'bg-primary-container text-on-primary-container',
   'bg-surface-container-highest text-on-surface',
-  'bg-[#d9f2e0] text-success',
+  'bg-[#d9f2e0] text-[#0f6a30]',
   'bg-[#f5dcfb] text-[#590e6c]',
 ];
 

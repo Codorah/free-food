@@ -103,7 +103,7 @@ function Step({ n, title, children }: { n: number; title: string; children: Reac
 }
 
 function StatusCard({ tone, icon: Icon, title, children }: { tone: 'good' | 'wait' | 'bad'; icon: LucideIcon; title: string; children: ReactNode }) {
-  const tones = { good: 'bg-[#d9f2e0] text-success', wait: 'bg-secondary-container text-on-secondary-container', bad: 'bg-error/10 text-error' };
+  const tones = { good: 'bg-[#d9f2e0] text-[#0f6a30]', wait: 'bg-secondary-container text-on-secondary-container', bad: 'bg-error/10 text-error' };
   return (
     <div role="status" className="flex items-start gap-gutter-md p-gutter-lg rounded-xl bg-surface-container-lowest border border-surface-container">
       <span aria-hidden className={cx('w-12 h-12 rounded-full flex items-center justify-center shrink-0', tones[tone])}>

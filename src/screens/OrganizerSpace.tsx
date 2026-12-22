@@ -344,7 +344,7 @@ function StatTiles({ views, going, comments }: { views: number; going: number; c
 function Status({ me }: { me: OrganizerMe }) {
   if (me.role === 'organizer')
     return (
-      <span className="self-start inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-success font-label text-label-sm">
+      <span className="self-start inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-[#0f6a30] font-label text-label-sm">
         <BadgeCheck size={14} aria-hidden /> Organisateur vérifié
       </span>
     );
@@ -547,7 +547,7 @@ function EventPage({
         </p>
         {e.featured_until ? (
           <span className="self-start mt-gutter-xs inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-success text-on-success font-label text-label-sm">
-            <Pin size={12} aria-hidden /> Épinglé jusqu'au {new Date(e.featured_until).toLocaleDateString('fr-FR')}
+            <Pin size={12} aria-hidden /> Épinglé jusqu'au {dayFr(e.featured_until)}
           </span>
         ) : pendingBoost ? (
           <span className="self-start mt-gutter-xs font-label text-label-md text-primary">Épinglage en attente du paiement</span>
