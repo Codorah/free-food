@@ -68,7 +68,8 @@ const BOOST_ROW = 'SELECT b.event_id, b.user_id, b.offer, b.days, b.posters, b.s
 async function deleteEvent(db: Db, id: number): Promise<void> {
   await db.tx(async (t) => {
     await t.run("DELETE FROM reactions WHERE target_type = 'comment' AND target_id IN (SELECT id FROM comments WHERE event_id = ?)", id);
-    for (const table of ['participants', 'comments', 'reports', 'boosts']) await t.run(`DELETE FROM ${table} WHERE event_id = ?`, id);
+    // Its notifications go too: a town alert must not lead to a page that no longer exists.
+    for (const table of ['participants', 'comments', 'reports', 'boosts', 'notifications']) await t.run(`DELETE FROM ${table} WHERE event_id = ?`, id);
     await t.run('DELETE FROM events WHERE id = ?', id);
   });
 }

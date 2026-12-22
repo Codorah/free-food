@@ -222,8 +222,11 @@ test('organizer: cancel one of my own events, never someone else’s', async () 
   assert.equal((await send('GET', `/api/events/${id}`)).status, 200);
   assert.equal((await send('DELETE', '/api/organizer/events/abc', undefined, bob)).status, 404);
   assert.equal((await send('DELETE', `/api/organizer/events/${id}`)).status, 401);
+  await send('POST', '/api/admin/notifications', { title: 'Repas annulé bientôt', city: 'lome', event_id: id }, admin);
   assert.equal((await send('DELETE', `/api/organizer/events/${id}`, undefined, bob)).status, 200);
   assert.equal((await send('GET', `/api/events/${id}`)).status, 404);
+  const left = await (await send('GET', '/api/notifications?city=lome')).json();
+  assert.equal(left.some((n: { event_id: number }) => n.event_id === id), false, 'no notification leads to a deleted event');
   const me = await (await send('GET', '/api/organizer/me', undefined, bob)).json();
   assert.equal(me.events.some((e: { id: number }) => e.id === id), false);
 });
