@@ -463,7 +463,7 @@ export function createAdminRouter(db: Db, config: AdminConfig) {
 
   router.get('/boosts', async (_req, res) => {
     res.json(await db.all(
-          `SELECT b.id, b.event_id, b.offer, b.amount, b.days, b.status, b.city, b.created_at, e.name AS event_name, e.date AS event_date, u.pseudo, u.phone
+          `SELECT b.id, b.event_id, b.offer, b.amount, b.days, b.status, b.city, b.posters, b.created_at, e.name AS event_name, e.date AS event_date, u.pseudo, u.phone
           FROM boosts b JOIN events e ON e.id = b.event_id JOIN users u ON u.id = b.user_id ORDER BY (b.status = 'pending') DESC, b.id DESC`,
     ));
   });

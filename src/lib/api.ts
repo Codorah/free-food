@@ -100,6 +100,10 @@ export function useCreateEvent() {
       }
       return request<{ id: number }>('/api/events', json('POST', { ...event, poster_url, reporter_email: MY_ID }));
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['events'] }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['events'] });
+      // « 2/3 à venir » in the organizer space and the limit on this screen.
+      void qc.invalidateQueries({ queryKey: ['organizer'] });
+    },
   });
 }

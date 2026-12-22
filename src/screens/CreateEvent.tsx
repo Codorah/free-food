@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { addDays, format } from 'date-fns';
-import { ArrowLeft, ArrowRight, CalendarDays, ClipboardList, DoorOpen, ImagePlus, LocateFixed, MapPin, Send, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CalendarDays, ClipboardList, Crown, DoorOpen, ImagePlus, LocateFixed, MapPin, Send, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { LocationPickerMap } from '../components/AppMap';
@@ -9,6 +9,8 @@ import { NEED_ACCOUNT, useCreateEvent } from '../lib/api';
 import { CATEGORIES, CERTAINTY, formatWhen, isWebLink, toLink, type CategoryId, type Certainty, type Coords } from '../lib/events';
 import { CITIES, cityOf } from '../lib/cities';
 import { useLocation } from '../lib/location';
+import { useAuth } from '../lib/auth';
+import { isFull, useOrganizer } from '../lib/useOrganizer';
 
 const inputCls =
   'w-full min-h-[48px] px-gutter-lg py-gutter-md rounded-md bg-surface-container-lowest text-on-surface placeholder:text-on-surface-variant border border-outline-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-container font-body text-body-md';
@@ -48,7 +50,39 @@ const LAST = STEPS.length - 1;
 
 type Errors = Partial<Record<'name' | 'date' | 'time' | 'address' | 'registration' | 'regUrl' | 'regDeadline', string>>;
 
-export default function CreateEvent({ onCreated }: { onCreated: (id: number) => void }) {
+/** The free limit is reached: say why, and what to do (wait, delete one, or step up). */
+function LimitReached({ organizer, upcoming, onOpenOrganizer }: { organizer: boolean; upcoming: number; onOpenOrganizer?: () => void }) {
+  const repas = `${upcoming} repas à venir`;
+  return (
+    <div className="min-h-full flex flex-col justify-center px-page-margin py-gutter-xl gap-gutter-lg">
+      <span className="w-14 h-14 rounded-full bg-secondary-container text-on-secondary-container flex items-center justify-center self-center">
+        {organizer ? <Crown size={26} aria-hidden /> : <CalendarDays size={26} aria-hidden />}
+      </span>
+      <div className="flex flex-col gap-gutter-sm text-center">
+        <h1 className="font-headline text-headline-md text-on-surface text-balance">
+          {organizer ? `Tu as déjà ${upcoming} événements à venir` : `Tu as déjà ${upcoming} repas repérés à venir`}
+        </h1>
+        <p className="font-body text-body-md text-on-surface-variant text-pretty">
+          {organizer
+            ? "C'est le maximum de l'offre gratuite. Avec Organisateur Pro, tu publies autant d'événements que tu veux, avec des affiches illimitées."
+            : `Pour que les repas restent fiables, chaque membre partage ${repas} à la fois. Dès qu’un de tes repas est passé (ou si tu en supprimes un), tu peux en partager un autre.`}
+        </p>
+      </div>
+      {onOpenOrganizer && (
+        <PrimaryButton icon={organizer ? Crown : CalendarDays} onClick={onOpenOrganizer}>
+          {organizer ? 'Voir Organisateur Pro' : 'Voir mes repas'}
+        </PrimaryButton>
+      )}
+      {!organizer && <p className="font-body text-body-sm text-on-surface-variant text-center text-pretty">Tu organises toi-même des événements ? Deviens organisateur vérifié depuis ton profil : gratuit, avec badge et inscriptions.</p>}
+    </div>
+  );
+}
+
+export default function CreateEvent({ onCreated, onOpenOrganizer }: { onCreated: (id: number) => void; onOpenOrganizer?: () => void }) {
+  const { user } = useAuth();
+  // Validated organizers publish official events; members « repèrent » a meal they saw.
+  const official = Boolean(user?.organizer);
+  const { data: org } = useOrganizer(Boolean(user));
   const loc = useLocation();
   const create = useCreateEvent();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -90,7 +124,7 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
       else if (date === ymd(new Date()) && minutesOf(time) < minutesOf(format(new Date(), 'HH:mm')) - 180) e.time = 'Cette heure est déjà passée. Vérifie l’heure ou choisis un autre jour.';
     }
     if (s === 2 && !address.trim()) e.address = 'Indique le lieu ou un repère connu.';
-    if (s === 3 && registration) {
+    if (s === 3 && official && registration) {
       const url = toLink(regUrl);
       if (url && !isWebLink(url)) e.regUrl = 'Colle un lien complet, par exemple https://forms.gle/…';
       else if (!url && !regInfo.trim()) e.registration = 'Ajoute le lien ou explique comment s’inscrire.';
@@ -132,6 +166,7 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
         return toast.error('Il manque quelques infos.', { id: 'missing-info' });
       }
     }
+    const reg = official && registration;
     create.mutate(
       {
         name: name.trim(),
@@ -143,15 +178,15 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
         longitude: coords.lng,
         description: description.trim() || null,
         food_certainty: certainty,
-        registration_required: registration,
-        registration_url: registration ? toLink(regUrl) || null : null,
-        registration_info: registration ? regInfo.trim() || null : null,
-        registration_deadline: registration ? regDeadline || null : null,
+        registration_required: reg,
+        registration_url: reg ? toLink(regUrl) || null : null,
+        registration_info: reg ? regInfo.trim() || null : null,
+        registration_deadline: reg ? regDeadline || null : null,
         photo,
       },
       {
         onSuccess: ({ id }) => {
-          toast.success('Événement publié\u00A0! Merci pour la communauté 🙌');
+          toast.success(official ? 'Événement publié\u00A0!' : 'Repas partagé\u00A0! Merci pour la communauté 🙌');
           onCreated(Number(id));
         },
         // No account / expired session: the login screen is already open, the draft stays here.
@@ -171,12 +206,15 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
   const today = ymd(new Date());
   const tomorrow = ymd(addDays(new Date(), 1));
   const cat = CATEGORIES.find((c) => c.id === type)!;
+  const plan = org?.plan;
+
+  if (isFull(plan)) return <LimitReached organizer={org!.role === 'organizer'} upcoming={plan!.upcoming} onOpenOrganizer={onOpenOrganizer} />;
 
   return (
     <div ref={rootRef} className="min-h-full flex flex-col">
       <header className="sticky top-0 z-30 bg-surface/95 backdrop-blur px-page-margin pt-gutter-lg pb-gutter-md border-b border-surface-container flex flex-col gap-gutter-md">
         <div className="flex items-center justify-between gap-gutter-sm">
-          <h1 className="font-headline text-headline-lg-mobile text-on-surface">Partager un repas</h1>
+          <h1 className="font-headline text-headline-lg-mobile text-on-surface">{official ? 'Publier un événement' : 'Repérer un repas'}</h1>
           <span className="px-gutter-md py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-md whitespace-nowrap tabular-nums">
             Étape {step + 1} sur {STEPS.length}
           </span>
@@ -213,7 +251,12 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                 </span>
                 {STEPS[step].title}
               </h2>
-              <p className="font-body text-body-md text-on-surface-variant">{STEPS[step].text}</p>
+              <p className="font-body text-body-md text-on-surface-variant">{step === LAST && !official ? 'Dis ce qu’il y a et si tu en es sûr.' : STEPS[step].text}</p>
+              {step === 0 && !official && (
+                <p className="font-body text-body-sm text-on-surface-variant">
+                  Tu as vu un repas gratuit ? Partage-le avec la communauté{plan?.upcoming_limit ? ` (${plan.upcoming}/${plan.upcoming_limit} repas à venir)` : ''}.
+                </p>
+              )}
             </div>
 
             {step === 0 && (
@@ -352,40 +395,48 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                   </div>
                 </Field>
 
-                <Field label="Pour venir" error={errors.registration}>
-                  <div className="grid grid-cols-2 gap-gutter-sm" role="radiogroup" aria-label="Faut-il s'inscrire ?">
-                    {[
-                      { on: false, icon: DoorOpen, label: 'Entrée libre', hint: 'On vient, c’est tout' },
-                      { on: true, icon: ClipboardList, label: 'Sur inscription', hint: 'Gratuit, mais il faut s’inscrire' },
-                    ].map((o) => {
-                      const on = registration === o.on;
-                      return (
-                        <button
-                          key={o.label}
-                          type="button"
-                          role="radio"
-                          aria-checked={on}
-                          onClick={() => {
-                            setRegistration(o.on);
-                            setErrors((e) => ({ ...e, registration: undefined, regUrl: undefined, regDeadline: undefined }));
-                          }}
-                          className={cx(
-                            'flex flex-col items-start gap-1 p-gutter-md rounded-md border text-left transition duration-120 active:scale-[0.98]',
-                            on ? 'bg-secondary-container border-secondary-container text-on-secondary-container' : 'bg-surface-container-lowest border-outline-variant text-on-surface',
-                          )}
-                        >
-                          <span className="flex items-center gap-1.5 font-label text-label-md">
-                            <o.icon size={16} aria-hidden />
-                            {o.label}
-                          </span>
-                          <span className="font-body text-body-sm text-on-surface-variant leading-tight">{o.hint}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </Field>
+                {!official && (
+                  <p className="flex items-start gap-gutter-sm p-gutter-md rounded-md bg-surface-container-low font-body text-body-sm text-on-surface-variant">
+                    <DoorOpen size={16} className="text-primary shrink-0 mt-0.5" aria-hidden />
+                    Les événements sur inscription (formulaire, lien) sont publiés par les organisateurs vérifiés. Ici, on partage les repas où l'on peut venir.
+                  </p>
+                )}
+                {official && (
+                  <Field label="Pour venir" error={errors.registration}>
+                    <div className="grid grid-cols-2 gap-gutter-sm" role="radiogroup" aria-label="Faut-il s'inscrire ?">
+                      {[
+                        { on: false, icon: DoorOpen, label: 'Entrée libre', hint: 'On vient, c’est tout' },
+                        { on: true, icon: ClipboardList, label: 'Sur inscription', hint: 'Gratuit, mais il faut s’inscrire' },
+                      ].map((o) => {
+                        const on = registration === o.on;
+                        return (
+                          <button
+                            key={o.label}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => {
+                              setRegistration(o.on);
+                              setErrors((e) => ({ ...e, registration: undefined, regUrl: undefined, regDeadline: undefined }));
+                            }}
+                            className={cx(
+                              'flex flex-col items-start gap-1 p-gutter-md rounded-md border text-left transition duration-120 active:scale-[0.98]',
+                              on ? 'bg-secondary-container border-secondary-container text-on-secondary-container' : 'bg-surface-container-lowest border-outline-variant text-on-surface',
+                            )}
+                          >
+                            <span className="flex items-center gap-1.5 font-label text-label-md">
+                              <o.icon size={16} aria-hidden />
+                              {o.label}
+                            </span>
+                            <span className="font-body text-body-sm text-on-surface-variant leading-tight">{o.hint}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </Field>
+                )}
 
-                {registration && (
+                {official && registration && (
                   <div className="flex flex-col gap-gutter-md p-gutter-md rounded-xl bg-surface-container-low border border-surface-container">
                     <Field label="Lien pour s'inscrire" error={errors.regUrl}>
                       <input
@@ -491,7 +542,7 @@ export default function CreateEvent({ onCreated }: { onCreated: (id: number) => 
                     <MapPin size={15} className="text-primary shrink-0" aria-hidden />
                     <span className="truncate">{address.trim() || '—'}</span>
                   </p>
-                  {registration && (
+                  {official && registration && (
                     <p className="flex items-center gap-gutter-xs font-body text-body-sm text-on-surface-variant">
                       <ClipboardList size={15} className="text-primary shrink-0" aria-hidden />
                       Gratuit, sur inscription

@@ -145,6 +145,7 @@ export default function App() {
                   <MapScreen {...feedProps} />
                 ) : tab === 'create' ? (
                   <CreateEvent
+                    onOpenOrganizer={user ? () => open({ kind: 'organizer' }) : undefined}
                     onCreated={(id) => {
                       setTab('home');
                       openEvent(id);

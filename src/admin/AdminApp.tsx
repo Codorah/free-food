@@ -52,6 +52,8 @@ interface Stats {
   pending_identity: number;
   revenue_30d: number;
   paid_boosts: number;
+  pending_purchases: number;
+  pro_organizers: number;
 }
 interface Announcement {
   id: number;
@@ -73,6 +75,8 @@ interface AdminUser {
   events_count: number;
   going_count: number;
   suspended_until: number | null;
+  pro_until: number | null;
+  poster_credits: number;
 }
 interface AdminEvent {
   id: number;
@@ -135,12 +139,25 @@ interface Boost {
   days: number;
   status: string;
   city: string | null;
+  posters: number;
   created_at: string;
   event_name: string;
   event_date: string;
   pseudo: string;
   phone: string;
 }
+interface Purchase {
+  id: number;
+  item: string;
+  amount: number;
+  status: string;
+  created_at: string;
+  pseudo: string;
+  phone: string;
+  pro_until: number | null;
+  poster_credits: number;
+}
+const PURCHASE_LABEL: Record<string, string> = { pro: 'Organisateur Pro (30 jours)', poster: '1 affiche', poster_pack: 'Pack de 5 affiches' };
 
 const OFFER_LABEL: Record<string, string> = { boost: 'Épinglé', boost_alert: 'Épinglé + Alerte', boost_banner: 'Boost + Bannière (ancienne offre)' };
 const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
@@ -208,9 +225,9 @@ function Overview({ go }: { go: (t: TabId) => void }) {
   if (!data) return <Loading error={error} />;
   const tiles: { label: string; value: string | number; hint?: string; tab?: TabId; alert?: boolean }[] = [
     { label: 'Comptes', value: data.users, hint: `+${data.new_users_7d} cette semaine`, tab: 'users' },
-    { label: 'Organisateurs validés', value: data.organizers, tab: 'organizers' },
+    { label: 'Organisateurs validés', value: data.organizers, hint: `dont ${data.pro_organizers} Pro`, tab: 'organizers' },
     { label: 'Demandes organisateur', value: data.pending_organizers, tab: 'organizers', alert: data.pending_organizers > 0 },
-    { label: 'Promotions à valider', value: data.pending_boosts, tab: 'boosts', alert: data.pending_boosts > 0 },
+    { label: 'Paiements à valider', value: data.pending_boosts + data.pending_purchases, hint: `${data.pending_boosts} épinglage(s) · ${data.pending_purchases} achat(s)`, tab: 'boosts', alert: data.pending_boosts + data.pending_purchases > 0 },
     { label: 'Revenus validés', value: fcfa(data.revenue), hint: `${fcfa(data.revenue_30d)} ces 30 jours · ${data.paid_boosts} épinglage${data.paid_boosts > 1 ? 's' : ''}`, tab: 'boosts' },
     { label: 'Événements', value: data.events, hint: `${data.upcoming_events} à venir · ${data.featured_events} à la une`, tab: 'events' },
     { label: 'Signalements', value: data.reports, tab: 'reports', alert: data.reports > 0 },
@@ -340,7 +357,61 @@ function Identities() {
   );
 }
 
+/** Pro and posters: same check as pins, reference ACHAT-…. */
+function Purchases() {
+  const { data, error } = useAdmin<Purchase[]>('purchases');
+  const act = useAction();
+  if (!data) return <Loading error={error} />;
+  if (!data.length) return <Empty text="Aucun achat Pro ou affiches pour le moment." />;
+  return (
+    <ul className="flex flex-col gap-gutter-md">
+      {data.map((p) => (
+        <li key={p.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
+          <div className="flex flex-wrap items-center gap-gutter-sm justify-between">
+            <h3 className="font-title text-title-lg text-on-surface">
+              {PURCHASE_LABEL[p.item] ?? p.item} · {fcfa(p.amount)}
+            </h3>
+            <Status status={p.status} />
+          </div>
+          <p className="font-body text-body-md text-on-surface">
+            Référence <strong>ACHAT-{p.id}</strong>
+            {p.pro_until && p.pro_until > Date.now() ? ` · déjà Pro jusqu'au ${new Date(p.pro_until).toLocaleDateString('fr-FR')}` : ''} · {p.poster_credits} affiche{p.poster_credits > 1 ? 's' : ''} en stock
+          </p>
+          <p className="font-body text-body-md text-on-surface-variant">
+            {p.pseudo} · <a className="text-primary underline" href={`tel:${p.phone}`}>{p.phone}</a> · {day(p.created_at)}
+          </p>
+          {p.status === 'pending' && (
+            <div className="flex flex-wrap gap-gutter-sm pt-gutter-xs">
+              <SmallButton tone="good" icon={Check} onClick={() => act.mutate({ path: `purchases/${p.id}`, init: json({ status: 'approved' }), done: 'Paiement validé : activé' })}>
+                Paiement reçu : activer
+              </SmallButton>
+              <SmallButton tone="bad" icon={X} onClick={() => act.mutate({ path: `purchases/${p.id}`, init: json({ status: 'refused' }), done: 'Non activé, l’organisateur est prévenu' })}>
+                Paiement introuvable
+              </SmallButton>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Boosts() {
+  return (
+    <div className="flex flex-col gap-gutter-lg">
+      <section className="flex flex-col gap-gutter-sm">
+        <h2 className="font-headline text-headline-sm text-on-surface">Épinglages</h2>
+        <BoostList />
+      </section>
+      <section className="flex flex-col gap-gutter-sm">
+        <h2 className="font-headline text-headline-sm text-on-surface">Pro et affiches</h2>
+        <Purchases />
+      </section>
+    </div>
+  );
+}
+
+function BoostList() {
   const { data, error } = useAdmin<Boost[]>('boosts');
   const act = useAction();
   if (!data) return <Loading error={error} />;
@@ -350,15 +421,16 @@ function Boosts() {
       {data.map((b) => (
         <li key={b.id} className={cx(card, 'p-gutter-lg flex flex-col gap-gutter-sm')}>
           <div className="flex flex-wrap items-center gap-gutter-sm justify-between">
-            <h2 className="font-title text-title-lg text-on-surface">
-              {OFFER_LABEL[b.offer] ?? b.offer} · {fcfa(b.amount)}
-            </h2>
+            <h3 className="font-title text-title-lg text-on-surface">
+              {OFFER_LABEL[b.offer] ?? b.offer} · {b.amount ? fcfa(b.amount) : 'inclus dans Pro'}
+            </h3>
             <Status status={b.status} />
           </div>
           <p className="font-body text-body-md text-on-surface">
             « {b.event_name} » ({eventDay(b.event_date, null)}) · {b.days} jours · référence <strong>BOOST-{b.id}</strong>
           </p>
           {b.city && <p className="font-body text-body-md text-success">Alerte envoyée à {cityName(b.city)} à l'activation</p>}
+          {b.posters > 0 && <p className="font-body text-body-md text-on-surface">+ {b.posters} affiche ajoutée à son compte à l'activation</p>}
           <p className="font-body text-body-md text-on-surface-variant">
             {b.pseudo} · <a className="text-primary underline" href={`tel:${b.phone}`}>{b.phone}</a> · {day(b.created_at)}
           </p>
@@ -533,6 +605,9 @@ function UsersTab() {
               <h2 className="font-title text-title-lg text-on-surface">{u.pseudo}</h2>
               {u.verified ? <span className="inline-flex items-center gap-1 px-gutter-sm py-0.5 rounded-full bg-[#d9f2e0] text-success font-label text-label-sm"><BadgeCheck size={12} aria-hidden /> Vérifié</span> : null}
               {u.role === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-secondary-container text-on-secondary-container font-label text-label-sm">Organisateur</span>}
+              {u.role === 'organizer' && Number(u.pro_until) > Date.now() && (
+                <span className="px-gutter-sm py-0.5 rounded-full bg-primary text-on-primary font-label text-label-sm">Pro jusqu'au {new Date(u.pro_until!).toLocaleDateString('fr-FR')}</span>
+              )}
               {u.role !== 'organizer' && u.account_type === 'organizer' && <span className="px-gutter-sm py-0.5 rounded-full bg-surface-container-high text-on-surface-variant font-label text-label-sm">Organisateur (en attente)</span>}
               {isSuspended(u.suspended_until) && <span className="px-gutter-sm py-0.5 rounded-full bg-error/10 text-error font-label text-label-sm">Suspendu·e jusqu'au {until(u.suspended_until!)}</span>}
             </div>
@@ -731,7 +806,7 @@ function Dashboard({ email }: { email: string }) {
             <Menu>
               {row('identity', 'Pièces et selfies à vérifier', { badge: stats?.pending_identity })}
               {row('organizers', 'Demandes à valider ou refuser', { badge: stats?.pending_organizers })}
-              {row('boosts', 'Confirmer les paiements reçus', { badge: stats?.pending_boosts })}
+              {row('boosts', 'Confirmer les paiements reçus', { badge: (stats?.pending_boosts ?? 0) + (stats?.pending_purchases ?? 0) || undefined })}
               {row('reports', 'Événements et messages signalés', { badge: stats?.reports })}
             </Menu>
           </section>

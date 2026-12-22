@@ -1,4 +1,4 @@
-import { BadgeCheck, ClipboardList, Clock, MapPin, Pin, Star } from 'lucide-react';
+import { BadgeCheck, ClipboardList, Clock, Eye, MapPin, Pin, Star } from 'lucide-react';
 import { whereLabel } from '../lib/cities';
 import { categoryOf, eventImage, formatWhen, type Coords, type EventSummary } from '../lib/events';
 import { AvatarStack, CertaintyLabel, Tag, cx } from './ui';
@@ -72,10 +72,15 @@ export default function EventCard({
 
       <div className="flex flex-col gap-gutter-xs px-gutter-xs">
         <Title className="font-title text-title-lg text-on-surface line-clamp-2">{event.name}</Title>
-        {Boolean(Number(event.host_organizer)) && (
+        {Boolean(Number(event.host_organizer)) ? (
           <p className="flex items-center gap-gutter-xs text-success font-label text-label-md">
             <BadgeCheck size={15} className="shrink-0" aria-hidden />
             Organisateur vérifié
+          </p>
+        ) : (
+          <p className="flex items-center gap-gutter-xs text-on-surface-variant font-label text-label-md">
+            <Eye size={15} className="shrink-0" aria-hidden />
+            Repéré par un membre
           </p>
         )}
         <p className="flex items-center gap-gutter-xs text-on-surface-variant font-body text-body-sm">

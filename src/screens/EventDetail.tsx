@@ -176,7 +176,7 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
               <div className="flex flex-col min-w-0">
                 <span className="font-title text-title-md text-on-surface">{formatWhen(event)}</span>
                 <span className="font-body text-body-sm text-on-surface-variant">
-                  Partagé {event.host_name ? `par ${event.host_name} ` : ''}
+                  {Number(event.host_organizer) ? 'Publié' : 'Repéré'} {event.host_name ? `par ${event.host_name} ` : ''}
                   {timeAgo(event.created_at)}
                 </span>
                 {Boolean(Number(event.host_organizer)) && (

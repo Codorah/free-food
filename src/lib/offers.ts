@@ -9,12 +9,26 @@ export interface Offer {
   alert: boolean;
 }
 
+export interface Limits {
+  member_upcoming: number;
+  organizer_upcoming: number;
+  free_posters: number;
+}
+export interface Price {
+  label: string;
+  amount: number;
+  days: number;
+  posters: number;
+}
+
 export interface CommunityStats {
   members: number;
   organizers: number;
   upcoming_events: number;
   offers: Record<OfferKey, Offer>;
-  banner_design_price: number;
+  limits: Limits;
+  purchases: Record<'pro' | 'poster' | 'poster_pack', Price>;
+  poster_price: number;
 }
 
 export const OFFER_KEYS: OfferKey[] = ['boost', 'boost_alert'];
@@ -39,53 +53,68 @@ export const OFFER_PITCH: Record<OfferKey, string> = {
   boost_alert: 'Pour remplir la salle : toute la ville est prévenue.',
 };
 
-/** « Qui fait quoi » : what a member, an organizer and the team can do. */
-export const ROLES: { id: 'member' | 'organizer' | 'team'; title: string; price: string; items: string[] }[] = [
-  {
-    id: 'member',
-    title: 'Membre',
-    price: 'Gratuit, pour toujours',
-    items: [
-      'Voir les repas gratuits près de toi, en liste ou sur la carte, dans tout le Togo',
-      '« J’y vais » et ton agenda de sorties',
-      'Partager un repas que tu connais',
-      'Discuter sous chaque événement et avec la communauté',
-      'Recevoir les alertes de ta ville dans la cloche',
-      'Vérifier ton identité pour le badge « Vérifié »',
-      'Signaler un faux événement ou un message déplacé',
-    ],
-  },
-  {
-    id: 'organizer',
-    title: 'Organisateur',
-    price: 'Gratuit après validation · options payantes',
-    items: [
-      'Badge « Organisateur vérifié » sur tes événements',
-      'Tes chiffres par événement : vues, « J’y vais », commentaires',
-      'Studio d’affiches : modèles prêts, tes couleurs, ta photo',
-      'Événements gratuits sur inscription (lien, date limite)',
-      'Répondre aux invités sous ton événement, annuler si besoin',
-      'Option payante : Épinglé, ou Épinglé + Alerte à toute la ville',
-    ],
-  },
-  {
-    id: 'team',
-    title: 'L’équipe Mivadounuu',
-    price: 'Ce que fait l’équipe pour toi',
-    items: [
-      'Valide les organisateurs et les identités, à la main',
-      'Active les promotions dès que le paiement est reçu',
-      'Retire les faux événements et suspend ceux qui ne respectent pas les règles',
-      'Envoie les annonces importantes à une ville ou à tout le Togo',
-      'Ne te demande jamais d’argent en message privé',
-    ],
-  },
-];
+/** « Qui fait quoi » : what a member, an organizer, a Pro organizer and the team can do. Numbers come from the server. */
+export function rolesFor(s: Pick<CommunityStats, 'limits' | 'purchases' | 'offers'>): { id: 'member' | 'organizer' | 'pro' | 'team'; title: string; price: string; items: string[] }[] {
+  const { limits, purchases, offers } = s;
+  return [
+    {
+      id: 'member',
+      title: 'Membre',
+      price: 'Gratuit, pour toujours',
+      items: [
+        'Voir les repas gratuits près de toi, en liste ou sur la carte, dans tout le Togo',
+        '« J’y vais » et ton agenda de sorties',
+        `Repérer un repas gratuit que tu as vu : ${limits.member_upcoming} à venir à la fois`,
+        'Discuter sous chaque événement et avec la communauté',
+        'Recevoir les alertes de ta ville dans la cloche',
+        'Vérifier ton identité pour le badge « Vérifié »',
+        'Signaler un faux événement ou un message déplacé',
+      ],
+    },
+    {
+      id: 'organizer',
+      title: 'Organisateur vérifié',
+      price: 'Gratuit après validation',
+      items: [
+        'Badge « Organisateur vérifié » : tes événements sont officiels',
+        `${limits.organizer_upcoming} événements à venir à la fois`,
+        'Événements sur inscription (lien, date limite) : réservé aux organisateurs',
+        'Tes chiffres par événement : vues, « J’y vais », commentaires',
+        `Studio d’affiches : la première offerte, puis ${fcfa(purchases.poster.amount)} ou ${purchases.poster_pack.posters} pour ${fcfa(purchases.poster_pack.amount)}`,
+        `Épingler : ${offers.boost.label} ${fcfa(offers.boost.amount)}, ${offers.boost_alert.label} ${fcfa(offers.boost_alert.amount)}`,
+      ],
+    },
+    {
+      id: 'pro',
+      title: 'Organisateur Pro',
+      price: `${fcfa(purchases.pro.amount)} par mois`,
+      items: [
+        'Tout ce que fait un organisateur vérifié',
+        'Événements à venir illimités',
+        'Affiches illimitées dans le studio',
+        `1 « ${offers.boost_alert.label} » offert chaque mois`,
+      ],
+    },
+    {
+      id: 'team',
+      title: 'L’équipe Mivadounuu',
+      price: 'Ce que fait l’équipe pour toi',
+      items: [
+        'Valide les organisateurs et les identités, à la main',
+        'Active les épinglages, Pro et affiches dès que le paiement est reçu',
+        'Retire les faux événements et suspend ceux qui ne respectent pas les règles',
+        'Envoie les annonces importantes à une ville ou à tout le Togo',
+        'Ne te demande jamais d’argent en message privé',
+      ],
+    },
+  ];
+}
 
 /** The admin console's own list (« Ce que tu peux faire ici »). */
 export const ADMIN_POWERS = [
   'Valider ou refuser les organisateurs et les identités (pièce + selfie)',
   'Activer une promotion quand le paiement Flooz / Mixx est reçu (référence BOOST-…)',
+  'Activer Organisateur Pro ou des affiches quand le paiement est reçu (référence ACHAT-…)',
   'Mettre un événement à la une gratuitement, ou l’en retirer',
   'Envoyer une annonce dans la cloche : une ville ou tout le Togo',
   'Modérer : ignorer un signalement, supprimer, suspendre 7 jours',

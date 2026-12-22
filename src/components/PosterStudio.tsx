@@ -31,6 +31,7 @@ export default function PosterStudio({
   onClose,
   watermark = false,
   footer,
+  locked,
 }: {
   initial: Omit<PosterInput, 'photo'>;
   /** A photo already chosen for the event (used as the poster's background). */
@@ -42,6 +43,8 @@ export default function PosterStudio({
   watermark?: boolean;
   /** Shown above the button: price, credits left… */
   footer?: React.ReactNode;
+  /** Replaces « Utiliser cette affiche » when the poster can't be saved yet (buy buttons…). */
+  locked?: React.ReactNode;
 }) {
   const dialogRef = useDialog<HTMLDivElement>(onClose);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -225,9 +228,11 @@ export default function PosterStudio({
 
       <footer className="px-page-margin py-gutter-md border-t border-surface-container bg-surface flex flex-col gap-gutter-sm">
         {footer}
-        <PrimaryButton icon={Check} loading={busy} disabled={busy || !fontsReady} onClick={() => void finish()}>
-          Utiliser cette affiche
-        </PrimaryButton>
+        {locked ?? (
+          <PrimaryButton icon={Check} loading={busy} disabled={busy || !fontsReady} onClick={() => void finish()}>
+            Utiliser cette affiche
+          </PrimaryButton>
+        )}
       </footer>
     </motion.div>
   );
