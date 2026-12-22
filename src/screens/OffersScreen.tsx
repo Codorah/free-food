@@ -92,8 +92,8 @@ export default function OffersScreen({
               {data && (
                 <dl className="grid grid-cols-3 gap-gutter-sm text-center">
                   {[
-                    { label: 'membres', value: data.members, icon: Users },
-                    { label: 'organisateurs', value: data.organizers, icon: BadgeCheck },
+                    { label: data.members > 1 ? 'membres' : 'membre', value: data.members, icon: Users },
+                    { label: data.organizers > 1 ? 'organisateurs' : 'organisateur', value: data.organizers, icon: BadgeCheck },
                     { label: 'repas à venir', value: data.upcoming_events, icon: Gift },
                   ].map((s) => (
                     <div key={s.label} className="rounded-lg bg-surface-container-lowest/80 py-gutter-sm flex flex-col items-center">

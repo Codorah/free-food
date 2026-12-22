@@ -21,6 +21,12 @@ export const OFFER_KEYS: OfferKey[] = ['boost', 'boost_alert'];
 
 export const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
 
+/** « 1 membre », « 12 membres ». */
+export const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString('fr-FR')} ${n > 1 ? many : word}`;
+
+/** Below this, « N membres » does not convince anyone: the sentence is left out. */
+export const SHOW_MEMBERS_FROM = 50;
+
 /** What each offer gives, in words people use. */
 export function offerPerks(o: Offer): string[] {
   const perks = [`En haut de l'accueil pendant ${o.days} jours, avant tous les autres`, 'Carte verte « Épinglé » : on la voit tout de suite', 'Aussi dans les emplacements « À la une » de la liste'];

@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../components/ui';
 import { request } from '../lib/api';
 import { ORG_KINDS } from '../lib/organizer';
-import { OFFER_KEYS, OFFER_PITCH, fcfa, offerPerks, type Offer, type OfferKey } from '../lib/offers';
+import { OFFER_KEYS, OFFER_PITCH, SHOW_MEMBERS_FROM, fcfa, offerPerks, plural, type Offer, type OfferKey } from '../lib/offers';
 import { CITIES, cityOf } from '../lib/cities';
 import { useLocation } from '../lib/location';
 import { useSubPages } from '../lib/subPages';
@@ -185,7 +185,7 @@ function PromoteSheet({ event, me, onClose, onOpenOffers }: { event: OrgEvent; m
         ) : (
           <>
             <p className="font-body text-body-md text-on-surface-variant">
-              {me.members > 0 ? `${me.members} membres voient l'accueil. ` : ''}Ta carte passe en vert, tout en haut.
+              {me.members >= SHOW_MEMBERS_FROM ? `${plural(me.members, 'membre')} voient l'accueil. ` : ''}Ta carte passe en vert, tout en haut de l'accueil.
             </p>
             <div role="radiogroup" aria-label="Offre" className="flex flex-col gap-gutter-sm">
               {OFFER_KEYS.map((k) => {
@@ -440,7 +440,7 @@ function PromosPage({ me, go, onOpenOffers }: { me: OrganizerMe; go: (p: Page) =
     <>
       <section className="flex flex-col gap-gutter-sm">
         <h2 className="font-headline text-headline-sm text-on-surface">Faire venir plus de monde</h2>
-        <p className="font-body text-body-md text-on-surface-variant">Ta carte passe en vert, tout en haut de l'accueil{me.members > 0 ? `, devant ${me.members} membres` : ''}. Publier reste gratuit.</p>
+        <p className="font-body text-body-md text-on-surface-variant">Ta carte passe en vert, tout en haut de l'accueil{me.members >= SHOW_MEMBERS_FROM ? `, devant ${plural(me.members, 'membre')}` : ''}. Publier reste gratuit.</p>
         {OFFER_KEYS.map((k) => (
           <div key={k} className={cx('rounded-xl p-gutter-lg flex items-center justify-between gap-gutter-md border-2', me.offers[k].alert ? 'border-success bg-[#effaf2]' : 'border-outline-variant bg-surface-container-lowest')}>
             <span className="flex flex-col">
