@@ -253,7 +253,7 @@ export default function Profile({
         {user?.suspended_until && user.suspended_until > Date.now() && <SuspendedNotice until={user.suspended_until} onOpenRules={onOpenRules} />}
 
         <Menu>
-          {user && !isOrganizer && <MenuRow icon={Briefcase} label="Devenir organisateur" hint="Badge vérifié, statistiques, promotion" onClick={onOpenOrganizer} />}
+          {user && !isOrganizer && <MenuRow icon={Briefcase} label="Devenir organisateur" hint="Badge vérifié, inscriptions, affiche offerte" onClick={onOpenOrganizer} />}
           {user && !user.verified && <MenuRow icon={BadgeCheck} label="Vérifier mon identité" hint={identityHint} onClick={onOpenIdentity} />}
           {user && <MenuRow icon={CalendarCheck} label="Mes événements partagés" value={String(stats.shared)} onClick={onOpenHosting} />}
           <MenuRow icon={MessagesSquare} label="Discussion de la communauté" onClick={onOpenChat} />
