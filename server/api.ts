@@ -53,7 +53,7 @@ export async function registerApi(
   );
   app.use('/api', auth.session);
   app.use('/api/auth', auth.router);
-  app.use('/api/organizer', createOrganizerRouter(db, auth.requireUser, auth.requireActive));
+  app.use('/api/organizer', createOrganizerRouter(db, auth.requireUser, auth.requireActive, photos.isOurs));
   app.use('/api/admin', createAdminRouter(db, admin));
 
   /** A view counts once per visitor and event every 30 minutes (the page refreshes itself on every return to the app). */

@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BadgeCheck, Briefcase, CalendarDays, Clock, ExternalLink, Eye, Hourglass, MapPin, MessageCircle, Pin, Plus, Sparkles, Star, Trash2, Users, X } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Briefcase, CalendarDays, Clock, ExternalLink, Eye, Hourglass, MapPin, MessageCircle, Palette, Pin, Plus, Sparkles, Star, Trash2, Users, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../components/ui';
-import { request } from '../lib/api';
+import { friendlyError, request } from '../lib/api';
 import { ORG_KINDS } from '../lib/organizer';
 import { OFFER_KEYS, OFFER_PITCH, SHOW_MEMBERS_FROM, fcfa, offerPerks, plural, type Offer, type OfferKey } from '../lib/offers';
 import { CITIES, cityOf } from '../lib/cities';
 import { useLocation } from '../lib/location';
 import { useSubPages } from '../lib/subPages';
 import { useDialog } from '../lib/useDialog';
+import PosterStudio from '../components/PosterStudio';
+import { posterDate } from '../lib/posterTemplates';
+import { categoryOf, eventImage, formatWhen } from '../lib/events';
 
 interface OrgEvent {
   id: number;
@@ -18,6 +21,7 @@ interface OrgEvent {
   date: string;
   time: string | null;
   location: string;
+  type: string | null;
   latitude: number | null;
   longitude: number | null;
   poster_url: string | null;
@@ -384,11 +388,41 @@ function EventPage({ me, id, onOpenEvent, onPromote, onGone }: { me: OrganizerMe
     },
     onError: (err) => toast.error(err.message),
   });
+  const [studio, setStudio] = useState(false);
+  const savePoster = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append('image', file);
+      const { url } = await request<{ url: string }>('/api/upload', { method: 'POST', body: form });
+      return request(`/api/organizer/events/${id}/poster`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ poster_url: url }) });
+    },
+    onSuccess: () => {
+      setStudio(false);
+      toast.success('Affiche enregistrée 🎨');
+      void qc.invalidateQueries({ queryKey: ['organizer'] });
+      void qc.invalidateQueries({ queryKey: ['events'] });
+      void qc.invalidateQueries({ queryKey: ['event', id] });
+    },
+    onError: (err) => toast.error(friendlyError(err, "L'affiche n'a pas pu être enregistrée, réessaie.")),
+  });
   if (!e) return <p className="font-body text-body-md text-on-surface-variant">Cet événement n'existe plus.</p>;
   const pendingBoost = me.boosts.some((b) => b.event_id === e.id && b.status === 'pending');
   const past = e.date < todayIso();
   return (
     <>
+      <div className="relative rounded-xl overflow-hidden bg-surface-container">
+        <img src={eventImage(e)} alt="" className="w-full aspect-[16/9] object-cover" />
+        {!past && (
+          <button
+            type="button"
+            onClick={() => setStudio(true)}
+            className="absolute bottom-gutter-sm right-gutter-sm inline-flex items-center gap-gutter-xs min-h-[44px] px-gutter-md rounded-full bg-surface-container-lowest/95 text-on-surface font-label text-label-md shadow-sm"
+          >
+            <Palette size={16} className="text-primary" aria-hidden />
+            {e.poster_url ? "Changer l'affiche" : "Créer l'affiche"}
+          </button>
+        )}
+      </div>
       <section className="flex flex-col gap-gutter-xs">
         <h1 className="font-headline text-headline-md text-on-surface text-balance">{e.name}</h1>
         <p className="flex items-center gap-gutter-xs font-body text-body-md text-on-surface-variant">
@@ -429,6 +463,16 @@ function EventPage({ me, id, onOpenEvent, onPromote, onGone }: { me: OrganizerMe
           <Trash2 size={18} aria-hidden /> Annuler l'événement
         </button>
       </div>
+      <AnimatePresence>
+        {studio && (
+          <PosterStudio
+            key="studio"
+            initial={{ title: e.name, when: formatWhen(e), place: e.location, tag: categoryOf(e.type).label, badge: 'Repas offert', date: posterDate(e.date, e.time) }}
+            onClose={() => setStudio(false)}
+            onDone={(file) => savePoster.mutateAsync(file)}
+          />
+        )}
+      </AnimatePresence>
     </>
   );
 }

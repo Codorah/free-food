@@ -41,7 +41,13 @@ async function deleteEvent(db: Db, id: number): Promise<void> {
 
 /* ---------- Organizer space (for signed-in users) ---------- */
 
-export function createOrganizerRouter(db: Db, requireUser: express.RequestHandler, requireActive: express.RequestHandler = (_q, _s, next) => next()) {
+export function createOrganizerRouter(
+  db: Db,
+  requireUser: express.RequestHandler,
+  requireActive: express.RequestHandler = (_q, _s, next) => next(),
+  // Only photos uploaded to our own store (see photos.ts) can become a poster.
+  isOurPhoto: (url: string) => boolean = (url) => /^\/uploads\/[\w-]+\.[a-z]+$/.test(url),
+) {
   const router = express.Router();
   router.use(requireUser);
 
@@ -88,6 +94,16 @@ export function createOrganizerRouter(db: Db, requireUser: express.RequestHandle
     if (!id || !(await db.get('SELECT 1 AS x FROM events WHERE id = ? AND reporter_email = ?', id, req.userId))) return res.status(404).json({ error: 'Événement introuvable.' });
     await deleteEvent(db, id);
     res.json({ success: true });
+  });
+
+  // New poster for my own event (made in the poster studio, or a new photo).
+  router.patch('/events/:id/poster', requireActive, async (req, res) => {
+    const id = /^\d{1,9}$/.test(req.params.id) ? Number(req.params.id) : 0;
+    if (!id || !(await db.get('SELECT 1 AS x FROM events WHERE id = ? AND reporter_email = ?', id, req.userId))) return res.status(404).json({ error: 'Événement introuvable.' });
+    const url = typeof req.body?.poster_url === 'string' ? req.body.poster_url.trim() : '';
+    if (!url || !isOurPhoto(url)) return res.status(400).json({ error: 'Photo invalide.' });
+    await db.run('UPDATE events SET poster_url = ? WHERE id = ?', url, id);
+    res.json({ success: true, poster_url: url });
   });
 
   router.post('/request', async (req, res) => {

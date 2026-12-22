@@ -259,3 +259,11 @@ test('community stats: real counts for the offers page', async () => {
   assert.equal(typeof s.organizers, 'number');
   assert.equal(typeof s.upcoming_events, 'number');
 });
+
+test('organizer: new poster for my own event only, and only one of our photos', async () => {
+  const { id } = await (await send('POST', '/api/events', event('Avec affiche'), bob)).json();
+  assert.equal((await send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: '/uploads/123-abc.jpg' }, alice)).status, 404);
+  assert.equal((await send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: 'https://evil.example/x.jpg' }, bob)).status, 400);
+  assert.equal((await send('PATCH', `/api/organizer/events/${id}/poster`, { poster_url: '/uploads/123-abc.jpg' }, bob)).status, 200);
+  assert.equal((await (await send('GET', `/api/events/${id}`)).json()).poster_url, '/uploads/123-abc.jpg');
+});
