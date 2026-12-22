@@ -210,7 +210,7 @@ export default function AuthScreen({
               </Group>
 
               {accountType === 'organizer' && (
-                <Group title="Ton organisation" icon={Briefcase} note="Ton compte organisateur sera validé par l'équipe. En attendant, tu peux déjà publier.">
+                <Group title="Ton organisation" icon={Briefcase} note="L'équipe valide ton organisation, en général sous 48 h. En attendant, tu peux partager 2 repas à venir comme tout membre.">
                   <Field label="Nom de ton organisation">
                     <input
                       value={orgName}

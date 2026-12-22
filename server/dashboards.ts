@@ -147,18 +147,28 @@ export function createOrganizerRouter(
   // One poster credit per event (the first one is offered); changing it again for the same event is free; Pro is unlimited.
   router.patch('/events/:id/poster', requireActive, async (req, res) => {
     const id = /^\d{1,9}$/.test(req.params.id) ? Number(req.params.id) : 0;
-    const ev = id ? await db.get<{ studio_poster: number }>('SELECT studio_poster FROM events WHERE id = ? AND reporter_email = ?', id, req.userId) : undefined;
+    const ev = id ? await db.get('SELECT 1 AS x FROM events WHERE id = ? AND reporter_email = ?', id, req.userId) : undefined;
     if (!ev) return res.status(404).json({ error: 'Événement introuvable.' });
     const p = (await planUser(db, req.userId!))!;
     if (p.role !== 'organizer') return res.status(403).json({ error: "Le studio d'affiches est réservé aux organisateurs validés." });
     const url = typeof req.body?.poster_url === 'string' ? req.body.poster_url.trim() : '';
     if (!url || !isOurPhoto(url)) return res.status(400).json({ error: 'Photo invalide.' });
-    const paid = Number(ev.studio_poster) === 1 || isPro(p);
-    const ok = await db.tx(async (t) => {
-      if (!paid && !(await t.run('UPDATE users SET poster_credits = poster_credits - 1 WHERE id = ? AND poster_credits > 0', req.userId)).changes) return false;
-      await t.run('UPDATE events SET poster_url = ?, studio_poster = 1 WHERE id = ?', url, id);
-      return true;
-    });
+    const NO_CREDIT = 'no-credit';
+    const ok = await db
+      .tx(async (t) => {
+        // Only the request that flips studio_poster from 0 to 1 pays: a double tap never costs two posters.
+        const first = (await t.run('UPDATE events SET poster_url = ?, studio_poster = 1 WHERE id = ? AND studio_poster = 0', url, id)).changes > 0;
+        if (!first) return void (await t.run('UPDATE events SET poster_url = ? WHERE id = ?', url, id));
+        if (isPro(p)) return;
+        if (!(await t.run('UPDATE users SET poster_credits = poster_credits - 1 WHERE id = ? AND poster_credits > 0', req.userId)).changes) throw new Error(NO_CREDIT);
+      })
+      .then(
+        () => true,
+        (err) => {
+          if (err instanceof Error && err.message === NO_CREDIT) return false;
+          throw err;
+        },
+      );
     if (!ok) return res.status(402).json({ error: `Plus d'affiche disponible : prends 1 affiche (${PURCHASES.poster.amount} F) ou le pack de ${PURCHASES.poster_pack.posters} (${PURCHASES.poster_pack.amount} F).` });
     res.json({ success: true, poster_url: url });
   });

@@ -306,7 +306,9 @@ test('posters: the first is offered, redoing it is free, then 1 poster or a pack
   assert.equal((await send('POST', `/api/admin/purchases/${buy.id}`, { status: 'approved' }, admin)).status, 200);
   assert.equal((await send('POST', `/api/admin/purchases/${buy.id}`, { status: 'approved' }, admin)).status, 409);
   assert.equal((await plan()).poster_credits, 5);
-  assert.equal((await put(second)).status, 200);
+  // Two taps at once on the same event: one poster spent, not two.
+  const both = await Promise.all([put(second), put(second, '/uploads/3-c.jpg')]);
+  assert.deepEqual(both.map((r) => r.status), [200, 200]);
   assert.equal((await plan()).poster_credits, 4);
   const mine = await (await send('GET', '/api/notifications?city=lome', undefined, host)).json();
   assert.ok(mine.some((n: { title: string }) => /5 affiches/.test(n.title)));
