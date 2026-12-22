@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowLeft, BadgeCheck, CalendarDays, CircleCheck, ClipboardList, ExternalLink, Flag, MapPin, MessageCircle, PartyPopper, Send, Share2, Star, Users, Utensils, UtensilsCrossed } from 'lucide-react';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { ArrowLeft, BadgeCheck, CalendarDays, CircleCheck, ClipboardList, ExternalLink, Flag, MapPin, MessageCircle, PartyPopper, Send, Share2, Star, Trash2, Users, Utensils, UtensilsCrossed } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { EventMiniMap } from '../components/AppMap';
 import { MessageSheet, ReactionChips, ReportSheet, SuspendedNotice, type SheetMessage } from '../components/CommunitySheets';
@@ -9,7 +10,7 @@ import { cityOf } from '../lib/cities';
 import { categoryOf, eventCoords, eventDistance, eventImage, formatKm, formatWhen, isPastDay, isWebLink, registrationOf, type EventDetail as Detail } from '../lib/events';
 import { useLocation } from '../lib/location';
 import { sqlDate, timeAgo } from '../lib/timeAgo';
-import { NEED_ACCOUNT, friendlyError } from '../lib/api';
+import { NEED_ACCOUNT, friendlyError, request } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { MY_ID, displayName } from '../lib/me';
 import { useReact } from '../lib/useCommunity';
@@ -28,8 +29,20 @@ function shareText(e: Detail) {
 export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId: number; onBack: () => void; onOpenRules: () => void }) {
   const { data: event, isLoading, isError } = useEvent(eventId);
   const { user, askAccount } = useAuth();
+  const qc = useQueryClient();
   const toggleGoing = useToggleGoing(eventId);
   const addComment = useAddComment(eventId);
+  // The host can take down their own post (a member frees one of their 2 places this way).
+  const remove = useMutation({
+    mutationFn: () => request(`/api/organizer/events/${eventId}`, { method: 'DELETE' }),
+    onSuccess: () => {
+      toast.success('Supprimé.');
+      void qc.invalidateQueries({ queryKey: ['events'] });
+      void qc.invalidateQueries({ queryKey: ['organizer'] });
+      onBack();
+    },
+    onError: (err) => toast.error(friendlyError(err, "La suppression n'a pas marché, réessaie.")),
+  });
   const loc = useLocation();
   const [comment, setComment] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -376,6 +389,16 @@ export default function EventDetail({ eventId, onBack, onOpenRules }: { eventId:
           )}
         </section>
 
+        {isHost && user && (
+          <button
+            type="button"
+            disabled={remove.isPending}
+            onClick={() => confirm(`Supprimer « ${event.name} » ? Ses « J'y vais » et ses commentaires seront supprimés aussi.`) && remove.mutate()}
+            className="self-center inline-flex items-center gap-gutter-sm min-h-[44px] px-gutter-md rounded-full font-label text-label-md text-error hover:bg-error/5 disabled:opacity-50"
+          >
+            <Trash2 size={16} aria-hidden /> {Number(event.host_organizer) ? "Annuler l'événement" : 'Supprimer ce repas'}
+          </button>
+        )}
         {!isHost && (
           <button
             type="button"

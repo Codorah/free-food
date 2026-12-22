@@ -33,7 +33,8 @@ export interface CommunityStats {
 
 export const OFFER_KEYS: OfferKey[] = ['boost', 'boost_alert'];
 
-export const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} F`;
+/** « 2 000 F », never cut between the number and the F. */
+export const fcfa = (n: number) => `${n.toLocaleString('fr-FR')}\u00A0F`;
 
 /** « 1 membre », « 12 membres ». */
 export const plural = (n: number, word: string, many = `${word}s`) => `${n.toLocaleString('fr-FR')} ${n > 1 ? many : word}`;

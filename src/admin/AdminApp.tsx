@@ -25,7 +25,7 @@ import {
 import toast, { Toaster } from 'react-hot-toast';
 import BrandMark from '../components/BrandMark';
 import { IconButton, Menu, MenuRow, PrimaryButton, TopBar, cx } from '../components/ui';
-import { request } from '../lib/api';
+import { friendlyError, request } from '../lib/api';
 import { useSubPages } from '../lib/subPages';
 import { REFUSE_REASONS, docLabel } from '../lib/identity';
 import { CITIES } from '../lib/cities';
@@ -160,7 +160,7 @@ interface Purchase {
 const PURCHASE_LABEL: Record<string, string> = { pro: 'Organisateur Pro (30 jours)', poster: '1 affiche', poster_pack: 'Pack de 5 affiches' };
 
 const OFFER_LABEL: Record<string, string> = { boost: 'Épinglé', boost_alert: 'Épinglé + Alerte', boost_banner: 'Boost + Bannière (ancienne offre)' };
-const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
+const fcfa = (n: number) => `${n.toLocaleString('fr-FR')}\u00A0FCFA`;
 const cityName = (id: string | null) => (id ? (CITIES.find((c) => c.id === id)?.name ?? id) : 'Tout le Togo');
 const day = (s: string) => new Date(s.includes('T') || s.includes('Z') ? s : s.replace(' ', 'T') + 'Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 
@@ -177,7 +177,7 @@ function useAction() {
       void qc.invalidateQueries({ queryKey: ['admin'] });
       if (v.done) toast.success(v.done);
     },
-    onError: (e) => toast.error(e instanceof Error ? e.message : 'Action impossible'),
+    onError: (e) => toast.error(friendlyError(e, 'Action impossible, réessaie.')),
   });
 }
 

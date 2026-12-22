@@ -5,7 +5,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import toast from 'react-hot-toast';
 import { LocationPickerMap } from '../components/AppMap';
 import { Chip, PrimaryButton, cx } from '../components/ui';
-import { NEED_ACCOUNT, useCreateEvent } from '../lib/api';
+import { NEED_ACCOUNT, friendlyError, useCreateEvent } from '../lib/api';
 import { CATEGORIES, CERTAINTY, formatWhen, isWebLink, toLink, type CategoryId, type Certainty, type Coords } from '../lib/events';
 import { CITIES, cityOf } from '../lib/cities';
 import { useLocation } from '../lib/location';
@@ -51,7 +51,7 @@ const LAST = STEPS.length - 1;
 type Errors = Partial<Record<'name' | 'date' | 'time' | 'address' | 'registration' | 'regUrl' | 'regDeadline', string>>;
 
 /** The free limit is reached: say why, and what to do (wait, delete one, or step up). */
-function LimitReached({ organizer, upcoming, onOpenOrganizer }: { organizer: boolean; upcoming: number; onOpenOrganizer?: () => void }) {
+function LimitReached({ organizer, upcoming, onOpenOrganizer, onOpenMine }: { organizer: boolean; upcoming: number; onOpenOrganizer?: () => void; onOpenMine?: () => void }) {
   const repas = `${upcoming} repas à venir`;
   return (
     <div className="min-h-full flex flex-col justify-center px-page-margin py-gutter-xl gap-gutter-lg">
@@ -68,9 +68,14 @@ function LimitReached({ organizer, upcoming, onOpenOrganizer }: { organizer: boo
             : `Pour que les repas restent fiables, chaque membre partage ${repas} à la fois. Dès qu’un de tes repas est passé (ou si tu en supprimes un), tu peux en partager un autre.`}
         </p>
       </div>
-      {onOpenOrganizer && (
-        <PrimaryButton icon={organizer ? Crown : CalendarDays} onClick={onOpenOrganizer}>
-          {organizer ? 'Voir Organisateur Pro' : 'Voir mes repas'}
+      {organizer && onOpenOrganizer && (
+        <PrimaryButton icon={Crown} onClick={onOpenOrganizer}>
+          Voir Organisateur Pro
+        </PrimaryButton>
+      )}
+      {onOpenMine && (
+        <PrimaryButton variant={organizer ? 'outline' : 'primary'} icon={CalendarDays} onClick={onOpenMine}>
+          {organizer ? 'Voir mes événements' : 'Voir mes repas'}
         </PrimaryButton>
       )}
       {!organizer && <p className="font-body text-body-sm text-on-surface-variant text-center text-pretty">Tu organises toi-même des événements ? Deviens organisateur vérifié depuis ton profil : gratuit, avec badge et inscriptions.</p>}
@@ -78,11 +83,12 @@ function LimitReached({ organizer, upcoming, onOpenOrganizer }: { organizer: boo
   );
 }
 
-export default function CreateEvent({ onCreated, onOpenOrganizer }: { onCreated: (id: number) => void; onOpenOrganizer?: () => void }) {
+export default function CreateEvent({ onCreated, onOpenOrganizer, onOpenMine }: { onCreated: (id: number) => void; onOpenOrganizer?: () => void; onOpenMine?: () => void }) {
   const { user } = useAuth();
-  // Validated organizers publish official events; members « repèrent » a meal they saw.
-  const official = Boolean(user?.organizer);
   const { data: org } = useOrganizer(Boolean(user));
+  // Validated organizers publish official events; members « repèrent » a meal they saw.
+  // The organizer data is fresher than the session (validated by the admin a minute ago).
+  const official = org ? org.role === 'organizer' : Boolean(user?.organizer);
   const loc = useLocation();
   const create = useCreateEvent();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -190,7 +196,7 @@ export default function CreateEvent({ onCreated, onOpenOrganizer }: { onCreated:
           onCreated(Number(id));
         },
         // No account / expired session: the login screen is already open, the draft stays here.
-        onError: (err) => err.message !== NEED_ACCOUNT && toast.error(err.message && err.message !== 'Failed to fetch' ? err.message : 'La publication a échoué. Vérifie ta connexion et réessaie.'),
+        onError: (err) => err.message !== NEED_ACCOUNT && toast.error(friendlyError(err, 'La publication a échoué. Vérifie ta connexion et réessaie.')),
       },
     );
   };
@@ -208,7 +214,7 @@ export default function CreateEvent({ onCreated, onOpenOrganizer }: { onCreated:
   const cat = CATEGORIES.find((c) => c.id === type)!;
   const plan = org?.plan;
 
-  if (isFull(plan)) return <LimitReached organizer={org!.role === 'organizer'} upcoming={plan!.upcoming} onOpenOrganizer={onOpenOrganizer} />;
+  if (isFull(plan)) return <LimitReached organizer={org!.role === 'organizer'} upcoming={plan!.upcoming} onOpenOrganizer={onOpenOrganizer} onOpenMine={onOpenMine} />;
 
   return (
     <div ref={rootRef} className="min-h-full flex flex-col">

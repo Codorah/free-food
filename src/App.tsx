@@ -146,6 +146,10 @@ export default function App() {
                 ) : tab === 'create' ? (
                   <CreateEvent
                     onOpenOrganizer={user ? () => open({ kind: 'organizer' }) : undefined}
+                    onOpenMine={() => {
+                      setAgendaTab('hosting');
+                      setTab('agenda');
+                    }}
                     onCreated={(id) => {
                       setTab('home');
                       openEvent(id);

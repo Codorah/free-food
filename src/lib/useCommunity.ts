@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, type QueryKey } from '@tanstack/react-query';
 import toast from 'react-hot-toast';
-import { NEED_ACCOUNT, request } from './api';
+import { NEED_ACCOUNT, friendlyError, request } from './api';
 import { toggleReaction, type Reaction, type TargetType } from './community';
 
 /** Where the messages live in the cache: the community chat, or one event's comments. */
@@ -54,6 +54,6 @@ export function useDeleteMessage(scope: Scope) {
       toast.success('Message supprimé');
       void qc.invalidateQueries({ queryKey: keyOf(scope) });
     },
-    onError: (err) => err.message !== NEED_ACCOUNT && toast.error(err.message),
+    onError: (err) => err.message !== NEED_ACCOUNT && toast.error(friendlyError(err, "Le message n'a pas pu être supprimé, réessaie.")),
   });
 }

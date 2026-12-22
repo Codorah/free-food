@@ -95,7 +95,7 @@ function PurchaseSheet({ item, me, onClose }: { item: PurchaseKey; me: Organizer
       setDone(r);
       void qc.invalidateQueries({ queryKey: ['organizer'] });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e, 'Ça n’a pas marché. Vérifie ta connexion et réessaie.')),
   });
   const perks =
     item === 'pro'
@@ -143,7 +143,7 @@ function RequestForm({ limits }: { limits: OrganizerMe['plan']['limits'] }) {
       toast.success('Demande envoyée !');
       void qc.invalidateQueries({ queryKey: ['organizer'] });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e, 'Ça n’a pas marché. Vérifie ta connexion et réessaie.')),
   });
   return (
     <form
@@ -218,7 +218,7 @@ function PromoteSheet({ event, me, onClose, onOpenOffers }: { event: OrgEvent; m
       void qc.invalidateQueries({ queryKey: ['organizer'] });
       void qc.invalidateQueries({ queryKey: ['events'] });
     },
-    onError: (e) => toast.error(e.message),
+    onError: (e) => toast.error(friendlyError(e, 'Ça n’a pas marché. Vérifie ta connexion et réessaie.')),
   });
   const total = included ? 0 : chosen.amount + (offerPoster && poster ? me.poster_price : 0);
   const cityName = CITIES.find((c) => c.id === city)?.name ?? 'ta ville';
@@ -430,7 +430,7 @@ function Home({ me, onCreate, go }: { me: OrganizerMe; onCreate: () => void; go:
           <MenuRow
             icon={Crown}
             label="Pro et affiches"
-            hint={me.plan.pro ? 'Tout est illimité' : `${affiches(me.plan.poster_credits)} · Pro à ${fcfa(me.prices.pro.amount)} / mois`}
+            hint={me.plan.pro ? 'Tout est illimité' : `${me.plan.poster_credits ? affiches(me.plan.poster_credits) : 'Plus d’affiche'} · Pro à ${fcfa(me.prices.pro.amount)} / mois`}
             badge={pendingPurchases || undefined}
             onClick={() => go({ kind: 'plan' })}
           />
@@ -500,7 +500,7 @@ function EventPage({
       void qc.invalidateQueries({ queryKey: ['events'] });
       onGone();
     },
-    onError: (err) => toast.error(err.message),
+    onError: (err) => toast.error(friendlyError(err, 'L’annulation n’a pas marché, réessaie.')),
   });
   const [studio, setStudio] = useState(false);
   const savePoster = useMutation({
@@ -602,7 +602,7 @@ function EventPage({
             }
             locked={
               canSavePoster(me.plan, e) ? undefined : (
-                <div className="grid grid-cols-2 gap-gutter-sm">
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-gutter-sm">
                   <PrimaryButton variant="soft" onClick={() => onBuy('poster')}>
                     1 affiche · {fcfa(me.prices.poster.amount)}
                   </PrimaryButton>
@@ -727,7 +727,7 @@ function PlanPage({ me, onBuy }: { me: OrganizerMe; onBuy: (item: PurchaseKey) =
             <span className="font-body text-body-md text-on-surface-variant">Le studio crée ton affiche avec ta photo et tes couleurs. La première est offerte.</span>
           </span>
           <span className="shrink-0 px-gutter-md py-gutter-xs rounded-full bg-secondary-container text-on-secondary-container font-label text-label-md tabular-nums">
-            {plan.pro ? 'Illimité' : `${plan.poster_credits} restante${plan.poster_credits > 1 ? 's' : ''}`}
+            {plan.pro ? 'Illimité' : plan.poster_credits ? `${plan.poster_credits} restante${plan.poster_credits > 1 ? 's' : ''}` : 'Aucune restante'}
           </span>
         </div>
         {!plan.pro && (
